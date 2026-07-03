@@ -112,6 +112,7 @@ import type {
 } from "@/features/pdf-search/pdf-search-types";
 
 const zoomStep = 0.1;
+const emptySearchMatchesByPage = new Map<number, PdfSearchMatch[]>();
 
 export function AppShell() {
   const exportedFileNamesRef = useRef<Set<string>>(new Set());
@@ -602,6 +603,9 @@ export function AppShell() {
       ),
     [searchResults.groups],
   );
+  const visibleSearchMatchesByPage = isSearchSidebarOpen
+    ? searchMatchesByPage
+    : emptySearchMatchesByPage;
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -1369,7 +1373,7 @@ export function AppShell() {
             selectedOverlayPageNumber={selectedOverlayPageNumber}
             status={displayStatus}
             scrollToPageRequest={scrollToPageRequest}
-            searchMatchesByPage={searchMatchesByPage}
+            searchMatchesByPage={visibleSearchMatchesByPage}
             whiteoutColor={currentWhiteoutSettings.color}
             zoom={zoom}
           />
