@@ -101,6 +101,11 @@ import {
 import { scalePageSizes } from "@/features/pdf/lib/pdf-page-size-utils";
 import type { LoadedPdfDocument, PageSize } from "@/features/pdf/pdf-types";
 import {
+  formatCompressionSavings,
+  getPdfCompressionPreset,
+} from "@/features/pdf-compression/compression-presets";
+import type { PdfCompressionPresetId } from "@/features/pdf-compression/compression-types";
+import {
   createExportFileName,
   createSelectedPagesExportFileName,
 } from "@/features/pdf-export/lib/export-file-name";
@@ -618,76 +623,114 @@ export function AppShell() {
     void openPdfAsProject(file);
   };
 
-  const handleExportPdf = useCallback(async () => {
-    if (!loadedDocument || isExporting) {
-      return;
-    }
+  const handleExportPdf = useCallback(
+    async (presetId: PdfCompressionPresetId = "original") => {
+      if (!loadedDocument || isExporting) {
+        return;
+      }
 
-    commitPendingTextEdit();
-    const focusedFormValue = getFocusedFormValue(formFieldRegistry.widgetsById);
-    const exportFormEdits = focusedFormValue
-      ? updatePdfFormValue(formEdits, focusedFormValue)
-      : formEdits;
-
-    if (focusedFormValue && exportFormEdits !== formEdits) {
-      updateFormValue(focusedFormValue);
-    }
-
-    setIsExporting(true);
-    clearEditing();
-
-    try {
-      const fileName = createExportFileName(
-        loadedDocument.fileName,
-        exportedFileNamesRef.current,
+      commitPendingTextEdit();
+      const focusedFormValue = getFocusedFormValue(
+        formFieldRegistry.widgetsById,
       );
-      const { exportPdf } =
-        await import("@/features/pdf-export/lib/export-pdf");
-      const exportProject = await ensureActiveProjectMetadata();
-      const exportedBytes = await exportPdf({
-        documentFonts: documentFontOptions.filter(
-          (fontOption): fontOption is DocumentTextFontOption =>
-            fontOption.isAvailable,
-        ),
-        formEdits: exportFormEdits,
-        imageAssets,
-        metadata: exportProject?.metadata ?? activeProject?.metadata ?? null,
-        documentPages,
-        documentSources:
-          exportProject?.documentSources ??
-          activeProject?.documentSources ??
-          [],
-        originalPdfBytes: loadedDocument.bytes,
-        overlays,
-      });
+      const exportFormEdits = focusedFormValue
+        ? updatePdfFormValue(formEdits, focusedFormValue)
+        : formEdits;
 
-      downloadBytes(exportedBytes, fileName);
-      exportedFileNamesRef.current.add(fileName);
-      toast.success("Exported PDF", {
-        description: fileName,
+      if (focusedFormValue && exportFormEdits !== formEdits) {
+        updateFormValue(focusedFormValue);
+      }
+
+      setIsExporting(true);
+      clearEditing();
+
+      const compressionPreset = getPdfCompressionPreset(presetId);
+
+      const exportPdfForDownload = async () => {
+        const fileName = createExportFileName(
+          loadedDocument.fileName,
+          exportedFileNamesRef.current,
+        );
+        const { exportPdf } =
+          await import("@/features/pdf-export/lib/export-pdf");
+        const exportProject = await ensureActiveProjectMetadata();
+        const exportedBytes = await exportPdf({
+          documentFonts: documentFontOptions.filter(
+            (fontOption): fontOption is DocumentTextFontOption =>
+              fontOption.isAvailable,
+          ),
+          formEdits: exportFormEdits,
+          imageAssets,
+          metadata: exportProject?.metadata ?? activeProject?.metadata ?? null,
+          documentPages,
+          documentSources:
+            exportProject?.documentSources ??
+            activeProject?.documentSources ??
+            [],
+          originalPdfBytes: loadedDocument.bytes,
+          overlays,
+        });
+        let downloadData = exportedBytes;
+        let compressionDescription: string | null = null;
+
+        if (presetId !== "original") {
+          const { compressExportedPdf } =
+            await import("@/features/pdf-compression/compress-pdf");
+          const compressionResult = await compressExportedPdf({
+            bytes: exportedBytes,
+            presetId,
+          });
+
+          downloadData = compressionResult.bytes;
+          compressionDescription = compressionResult.usedFallback
+            ? "Compression did not reduce this file, so the original export was used."
+            : formatCompressionSavings(compressionResult);
+        }
+
+        downloadBytes(downloadData, fileName);
+        exportedFileNamesRef.current.add(fileName);
+
+        return {
+          description: compressionDescription ?? fileName,
+          message:
+            presetId === "original"
+              ? "Exported PDF"
+              : `Exported ${compressionPreset.label.toLowerCase()} PDF`,
+        };
+      };
+
+      void toast.promise(exportPdfForDownload, {
+        error: (error) => ({
+          description: getExportErrorMessage(error),
+          message: "Unable to export PDF",
+        }),
+        finally: () => setIsExporting(false),
+        loading:
+          presetId === "original"
+            ? "Exporting PDF..."
+            : `Exporting ${compressionPreset.label.toLowerCase()} PDF...`,
+        success: ({ description, message }) => ({
+          description,
+          message,
+        }),
       });
-    } catch (error) {
-      toast.error("Unable to export PDF", {
-        description: getExportErrorMessage(error),
-      });
-    } finally {
-      setIsExporting(false);
-    }
-  }, [
-    clearEditing,
-    commitPendingTextEdit,
-    documentFontOptions,
-    formEdits,
-    formFieldRegistry,
-    imageAssets,
-    isExporting,
-    loadedDocument,
-    documentPages,
-    overlays,
-    activeProject,
-    ensureActiveProjectMetadata,
-    updateFormValue,
-  ]);
+    },
+    [
+      clearEditing,
+      commitPendingTextEdit,
+      documentFontOptions,
+      formEdits,
+      formFieldRegistry,
+      imageAssets,
+      isExporting,
+      loadedDocument,
+      documentPages,
+      overlays,
+      activeProject,
+      ensureActiveProjectMetadata,
+      updateFormValue,
+    ],
+  );
 
   const handleOpenOrganizePagesDialog = useCallback(() => {
     if (!loadedDocument) {

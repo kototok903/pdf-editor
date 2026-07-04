@@ -34,6 +34,7 @@ import type { Project } from "@/features/editor/lib/editor-projects";
 import type { DocumentTextFontMenuOption } from "@/features/editor/lib/text-fonts";
 import type { PdfProjectMetadata } from "@/features/pdf/lib/pdf-metadata";
 import type { PageSize } from "@/features/pdf/pdf-types";
+import type { PdfCompressionPresetId } from "@/features/pdf-compression/compression-types";
 
 type EditorToolbarProps = {
   activeProjectId: string | null;
@@ -62,7 +63,7 @@ type EditorToolbarProps = {
   onMarkToolClick: () => void;
   onCloseActiveProject: () => void;
   onCreateSignature: (input: SignatureCreateInput) => Promise<boolean>;
-  onExportPdf: () => void;
+  onExportPdf: (presetId?: PdfCompressionPresetId) => void;
   onOpenFile: () => void;
   onOpenImageDialog: () => void;
   onOpenOrganizePages: () => void;

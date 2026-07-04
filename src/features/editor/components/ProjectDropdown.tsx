@@ -17,14 +17,19 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
+import { CompressPdfDialog } from "@/features/editor/components/CompressPdfDialog";
 import { ProjectDetailsDialog } from "@/features/editor/components/ProjectDetailsDialog";
 import type { Project } from "@/features/editor/lib/editor-projects";
 import type { PdfProjectMetadata } from "@/features/pdf/lib/pdf-metadata";
 import type { PageSize } from "@/features/pdf/pdf-types";
+import type { PdfCompressionPresetId } from "@/features/pdf-compression/compression-types";
 import { cn } from "@/lib/utils";
 
 type ProjectDropdownProps = {
@@ -37,7 +42,7 @@ type ProjectDropdownProps = {
   isExporting: boolean;
   isLoading: boolean;
   canCloseProject: boolean;
-  onExportPdf: () => void;
+  onExportPdf: (presetId?: PdfCompressionPresetId) => void;
   onOpenFile: () => void;
   onOpenOrganizePages: () => void;
   onCloseActiveProject: () => void;
@@ -67,6 +72,7 @@ export const ProjectDropdown = memo(function ProjectDropdown({
   onUpdateActiveProjectMetadata,
 }: ProjectDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isCompressDialogOpen, setIsCompressDialogOpen] = useState(false);
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   const [isEditMetadataDialogOpen, setIsEditMetadataDialogOpen] =
     useState(false);
@@ -108,13 +114,42 @@ export const ProjectDropdown = memo(function ProjectDropdown({
             >
               <FileIcon aria-hidden="true" /> Open PDF
             </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!hasPdf || isExporting}
-              onSelect={onExportPdf}
-            >
-              <FileDownIcon aria-hidden="true" />{" "}
-              {isExporting ? "Exporting..." : "Export PDF"}
-            </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={!hasPdf || isExporting}>
+                <FileDownIcon aria-hidden="true" />{" "}
+                {isExporting ? "Exporting..." : "Export"}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem
+                  disabled={!hasPdf || isExporting}
+                  onSelect={() => {
+                    setIsOpen(false);
+                    onExportPdf("original");
+                  }}
+                >
+                  Original PDF
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!hasPdf || isExporting}
+                  onSelect={() => {
+                    setIsOpen(false);
+                    onExportPdf("lossless");
+                  }}
+                >
+                  Optimized PDF{" "}
+                  <span className="text-muted-foreground">(lossless)</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!hasPdf || isExporting}
+                  onSelect={() => {
+                    setIsOpen(false);
+                    setIsCompressDialogOpen(true);
+                  }}
+                >
+                  Compress PDF...
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuItem
               disabled={!hasPdf}
               onSelect={() => {
@@ -247,6 +282,15 @@ export const ProjectDropdown = memo(function ProjectDropdown({
         onUpdateMetadata={onUpdateActiveProjectMetadata}
         pageSizes={pageSizes}
         project={activeProject}
+      />
+      <CompressPdfDialog
+        isExporting={isExporting}
+        onExportPdf={(presetId) => {
+          setIsCompressDialogOpen(false);
+          onExportPdf(presetId);
+        }}
+        onOpenChange={setIsCompressDialogOpen}
+        open={isCompressDialogOpen}
       />
     </div>
   );

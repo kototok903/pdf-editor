@@ -93,11 +93,21 @@ function pdfjsAssetsPlugin(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfjsAssetsPlugin()],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+export default defineConfig(() => {
+  const isAgplCompressionEnabled = process.env.VITE_ENABLE_AGPL === "true";
+
+  return {
+    plugins: [react(), tailwindcss(), pdfjsAssetsPlugin()],
+    resolve: {
+      alias: {
+        "@/features/pdf-compression/pymupdf-engine": path.resolve(
+          __dirname,
+          isAgplCompressionEnabled
+            ? "./src/features/pdf-compression/engines/pymupdf-agpl/compress-with-pymupdf.ts"
+            : "./src/features/pdf-compression/engines/pymupdf-mit-stub/compress-with-pymupdf.ts",
+        ),
+        "@": path.resolve(__dirname, "./src"),
+      },
     },
-  },
+  };
 });
