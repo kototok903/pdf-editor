@@ -36,12 +36,17 @@ export function usePdfPageSizes(document: LoadedPdfDocument | null) {
         const batchEntries = await Promise.all(
           batchPageNumbers.map(async (pageNumber) => {
             const page = await activeDocument.pdfDocument.getPage(pageNumber);
-            const viewport = page.getViewport({ scale: 1 });
 
-            return [
-              pageNumber,
-              { height: viewport.height, width: viewport.width },
-            ] as const;
+            try {
+              const viewport = page.getViewport({ scale: 1 });
+
+              return [
+                pageNumber,
+                { height: viewport.height, width: viewport.width },
+              ] as const;
+            } finally {
+              page.cleanup();
+            }
           }),
         );
 

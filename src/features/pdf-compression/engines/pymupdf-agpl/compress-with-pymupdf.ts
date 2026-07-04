@@ -7,6 +7,7 @@ type PyMuPdfConstructor = new (options: { assetPath: string }) => {
     file: Blob,
     options: PyMuPdfCompressionOptions,
   ) => Promise<{ blob: Blob; compressedSize: number }>;
+  destroy?: () => Promise<void> | void;
   load: () => Promise<void>;
 };
 
@@ -57,18 +58,34 @@ export async function compressWithPyMuPdf({
   presetId: PdfLossyCompressionPresetId;
 }) {
   const pymupdf = await loadPyMuPdf();
-  const inputCopy = copyBytes(bytes);
-  const result = await pymupdf.compressPdf(
-    new Blob([inputCopy], { type: "application/pdf" }),
-    createPyMuPdfCompressionOptions(presetId),
-  );
-  const output = new Uint8Array(await result.blob.arrayBuffer());
 
-  if (output.byteLength === 0) {
-    throw new Error("PyMuPDF compression returned an empty PDF.");
+  try {
+    const result = await pymupdf.compressPdf(
+      new Blob([getBlobPart(bytes)], { type: "application/pdf" }),
+      createPyMuPdfCompressionOptions(presetId),
+    );
+    const output = new Uint8Array(await result.blob.arrayBuffer());
+
+    if (output.byteLength === 0) {
+      throw new Error("PyMuPDF compression returned an empty PDF.");
+    }
+
+    return output;
+  } finally {
+    await destroyPyMuPdf(pymupdf);
+  }
+}
+
+function getBlobPart(bytes: Uint8Array): BlobPart {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return bytes.buffer;
   }
 
-  return output;
+  return bytes.slice().buffer;
 }
 
 function createPyMuPdfCompressionOptions(
@@ -112,6 +129,16 @@ async function loadPyMuPdf() {
   }
 }
 
+async function destroyPyMuPdf(pymupdf: InstanceType<PyMuPdfConstructor>) {
+  pymupdfPromise = null;
+
+  if (typeof pymupdf.destroy !== "function") {
+    return;
+  }
+
+  await pymupdf.destroy();
+}
+
 async function loadPyMuPdfModule() {
   const baseUrl = getPyMuPdfEngineBaseUrl();
   const module = (await import(
@@ -146,11 +173,4 @@ function getOptionalEnvUrl(key: string) {
   }
 
   return value.endsWith("/") ? value : `${value}/`;
-}
-
-function copyBytes(bytes: Uint8Array) {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-
-  return copy;
 }

@@ -59,25 +59,30 @@ export async function extractPdfFonts({
     }
 
     const page = await pdfDocument.getPage(pageNumber);
-    const textContent = await page.getTextContent();
 
-    await page.getOperatorList();
+    try {
+      const textContent = await page.getTextContent();
 
-    for (const item of textContent.items) {
-      if (!isPdfTextItemWithFont(item) || extractedFonts.has(item.fontName)) {
-        continue;
+      await page.getOperatorList();
+
+      for (const item of textContent.items) {
+        if (!isPdfTextItemWithFont(item) || extractedFonts.has(item.fontName)) {
+          continue;
+        }
+
+        const pdfJsFont = await readPdfJsFontObject(
+          page.commonObjs,
+          item.fontName,
+        );
+        const extractedFont = await createExtractedPdfFont(
+          item.fontName,
+          pdfJsFont,
+        );
+
+        extractedFonts.set(item.fontName, extractedFont);
       }
-
-      const pdfJsFont = await readPdfJsFontObject(
-        page.commonObjs,
-        item.fontName,
-      );
-      const extractedFont = await createExtractedPdfFont(
-        item.fontName,
-        pdfJsFont,
-      );
-
-      extractedFonts.set(item.fontName, extractedFont);
+    } finally {
+      page.cleanup();
     }
   }
 

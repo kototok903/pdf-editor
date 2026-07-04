@@ -199,43 +199,48 @@ async function extractPageText({
   sourcePageNumber: number;
 }) {
   const page = await sourceDocument.pdfDocument.getPage(sourcePageNumber);
-  const textContent = await page.getTextContent({
-    disableNormalization: true,
-    includeMarkedContent: true,
-  });
-  const rawIndexBySearchIndex: Array<number | null> = [];
-  let rawTextLength = 0;
-  let searchableText = "";
-  const textContentItemsStr: string[] = [];
 
-  for (const item of textContent.items) {
-    if (!isPdfTextContentItem(item)) {
-      continue;
+  try {
+    const textContent = await page.getTextContent({
+      disableNormalization: true,
+      includeMarkedContent: true,
+    });
+    const rawIndexBySearchIndex: Array<number | null> = [];
+    let rawTextLength = 0;
+    let searchableText = "";
+    const textContentItemsStr: string[] = [];
+
+    for (const item of textContent.items) {
+      if (!isPdfTextContentItem(item)) {
+        continue;
+      }
+
+      const text = item.str ?? "";
+
+      textContentItemsStr.push(text);
+      searchableText += text;
+      rawIndexBySearchIndex.push(
+        ...Array.from(
+          { length: text.length },
+          (_, index) => rawTextLength + index,
+        ),
+      );
+      rawTextLength += text.length;
+
+      if (item.hasEOL) {
+        searchableText += " ";
+        rawIndexBySearchIndex.push(null);
+      }
     }
 
-    const text = item.str ?? "";
-
-    textContentItemsStr.push(text);
-    searchableText += text;
-    rawIndexBySearchIndex.push(
-      ...Array.from(
-        { length: text.length },
-        (_, index) => rawTextLength + index,
-      ),
-    );
-    rawTextLength += text.length;
-
-    if (item.hasEOL) {
-      searchableText += " ";
-      rawIndexBySearchIndex.push(null);
-    }
+    return {
+      rawIndexBySearchIndex,
+      text: searchableText,
+      textContentItemsStr,
+    };
+  } finally {
+    page.cleanup();
   }
-
-  return {
-    rawIndexBySearchIndex,
-    text: searchableText,
-    textContentItemsStr,
-  };
 }
 
 function createExtractedTextCacheKey({

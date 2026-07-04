@@ -27,11 +27,10 @@ export async function compressExportedPdf({
   presetId,
 }: CompressExportedPdfOptions): Promise<PdfCompressionResult> {
   const preset = getPdfCompressionPreset(presetId);
-  const originalBytes = copyBytes(bytes);
 
   if (preset.id === "original" || preset.engine === "none") {
     return createResult({
-      bytes: originalBytes,
+      bytes,
       engine: "none",
       originalByteLength: bytes.byteLength,
       presetId,
@@ -45,12 +44,12 @@ export async function compressExportedPdf({
       text: "Optimizing PDF structure...",
     });
 
-    const qpdfOutput = await compressWithQpdf(originalBytes);
+    const qpdfOutput = await compressWithQpdf(bytes);
     const qpdfBytes = await getValidPdfBytes(qpdfOutput);
 
     return createSmallestResult({
       candidates: [{ bytes: qpdfBytes, engine: "qpdf" }],
-      originalBytes,
+      originalBytes: bytes,
       presetId,
     });
   }
@@ -74,7 +73,7 @@ export async function compressExportedPdf({
   });
 
   const pymupdfOutput = await compressWithPyMuPdf({
-    bytes: originalBytes,
+    bytes,
     presetId: preset.id,
   });
   const pymupdfBytes = await getValidPdfBytes(pymupdfOutput);
@@ -99,7 +98,7 @@ export async function compressExportedPdf({
           { bytes: qpdfPostPassBytes, engine: "qpdf" },
         ]
       : [{ bytes: pymupdfBytes, engine: "pymupdf" }],
-    originalBytes,
+    originalBytes: bytes,
     presetId,
   });
 }
@@ -124,7 +123,7 @@ async function getValidPdfBytes(bytes: Uint8Array) {
     throw new Error("Compression returned an empty PDF.");
   }
 
-  await PDFDocument.load(copyBytes(bytes), {
+  await PDFDocument.load(bytes, {
     updateMetadata: false,
   });
 
@@ -199,11 +198,4 @@ function isLossyPreset(
     presetId === "lossy-3" ||
     presetId === "lossy-4"
   );
-}
-
-function copyBytes(bytes: Uint8Array) {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-
-  return copy;
 }
