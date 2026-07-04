@@ -1,5 +1,4 @@
-/* eslint-env worker */
-/* global FS, callMain, EXITSTATUS */
+/* global self, importScripts, postMessage, FS, callMain, EXITSTATUS */
 
 var qpdfReady = false;
 var qpdfInitError = null;
