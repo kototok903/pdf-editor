@@ -1,8 +1,6 @@
 import { createQpdfRunner } from "qpdf-run";
 
-const qpdfWorkerUrl = new URL("qpdf-run/worker", import.meta.url).href;
-const qpdfJsUrl = new URL("qpdf-run/qpdf.js", import.meta.url).href;
-const qpdfWasmUrl = new URL("qpdf-run/qpdf.wasm", import.meta.url).href;
+const defaultQpdfEngineBaseUrl = "/qpdf-run/";
 
 export async function compressWithQpdf(bytes: Uint8Array) {
   const qpdfEngineUrls = getQpdfEngineUrls();
@@ -34,15 +32,8 @@ export async function compressWithQpdf(bytes: Uint8Array) {
 }
 
 function getQpdfEngineUrls() {
-  const baseUrl = getOptionalEnvUrl("VITE_QPDF_ENGINE_BASE_URL");
-
-  if (!baseUrl) {
-    return {
-      qpdfJsUrl,
-      wasmUrl: qpdfWasmUrl,
-      workerUrl: qpdfWorkerUrl,
-    };
-  }
+  const baseUrl =
+    getOptionalEnvUrl("VITE_QPDF_ENGINE_BASE_URL") ?? defaultQpdfEngineBaseUrl;
 
   return {
     qpdfJsUrl: `${baseUrl}vendor/qpdf/lib/qpdf.js`,
