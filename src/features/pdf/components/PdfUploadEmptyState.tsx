@@ -11,7 +11,7 @@ type PdfUploadEmptyStateProps = {
 };
 
 export function PdfUploadEmptyState({
-  description = "Files stay in your browser. Choose a PDF and it will render into the editor workspace.",
+  description = "Add text, images and signatures, fill forms, compress, organize pages, and more. Files stay in your browser.",
   isPdfDropActive = false,
   onOpenFile,
   title = "Open a PDF to start",
