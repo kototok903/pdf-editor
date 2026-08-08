@@ -1,5 +1,25 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "headers": [
+    {
+      "source": "/projects/:id",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/projects/:id/",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/about",
@@ -10,7 +30,11 @@
       "destination": "/about/index.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/projects/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/projects/:id/",
       "destination": "/index.html"
     }
   ]
