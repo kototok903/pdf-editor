@@ -48,6 +48,7 @@ import type {
   WhiteoutOverlayPatch,
 } from "@/features/editor/editor-types";
 import { useEditorClipboardActions } from "@/features/editor/hooks/useEditorClipboardActions";
+import { useEditorDocumentTitle } from "@/features/editor/hooks/useEditorDocumentTitle";
 import { useEditorKeyboardShortcuts } from "@/features/editor/hooks/useEditorKeyboardShortcuts";
 import { useEditorOverlays } from "@/features/editor/hooks/useEditorOverlays";
 import {
@@ -71,6 +72,7 @@ import {
   maxEditorZoom,
   minEditorZoom,
 } from "@/features/editor/lib/editor-preferences";
+import { getProjectDisplayName } from "@/features/editor/lib/editor-projects";
 import { supportedImageAcceptValue } from "@/features/editor/lib/image-asset-utils";
 import { getPageLayerOverlays } from "@/features/editor/lib/layer-sidebar-utils";
 import { defaultMarkSettings } from "@/features/editor/lib/mark-definitions";
@@ -580,6 +582,10 @@ export function AppShell() {
     setScrollToPageRequest,
     status,
   });
+
+  useEditorDocumentTitle(
+    activeProject ? getProjectDisplayName(activeProject) : null,
+  );
 
   const activeDocumentSources = useMemo(
     () =>

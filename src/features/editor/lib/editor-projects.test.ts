@@ -5,12 +5,14 @@ import {
   createProject,
   createProjectId,
   getNextActiveProjectAfterClose,
+  getProjectDisplayName,
   type Project,
   removeProject,
   sortProjectsForSwitcher,
   updateProjectFromDocument,
   upsertProject,
 } from "@/features/editor/lib/editor-projects";
+import { emptyPdfProjectMetadata } from "@/features/pdf/lib/pdf-metadata";
 import type { LoadedPdfDocument } from "@/features/pdf/pdf-types";
 
 function createLoadedDocument(
@@ -41,6 +43,30 @@ function createTestProject(patch: Partial<Project> = {}): Project {
 }
 
 describe("editor projects", () => {
+  it("resolves the project display name from metadata or its filename", () => {
+    expect(
+      getProjectDisplayName(
+        createTestProject({
+          metadata: {
+            ...emptyPdfProjectMetadata,
+            title: "  Annual Report  ",
+          },
+        }),
+      ),
+    ).toBe("Annual Report");
+    expect(
+      getProjectDisplayName(
+        createTestProject({
+          fileName: "annual-report.pdf",
+          metadata: {
+            ...emptyPdfProjectMetadata,
+            title: "   ",
+          },
+        }),
+      ),
+    ).toBe("annual-report.pdf");
+  });
+
   it("creates short URL-friendly project ids", () => {
     const projectId = createProjectId();
 

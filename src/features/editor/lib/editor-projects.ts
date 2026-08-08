@@ -23,6 +23,12 @@ export type Project = {
   pdfBytes: ArrayBuffer;
 };
 
+export function getProjectDisplayName(
+  project: Pick<Project, "fileName" | "metadata">,
+) {
+  return project.metadata?.title?.trim() || project.fileName;
+}
+
 type CreateProjectInput = {
   currentPage?: number;
   document: LoadedPdfDocument;

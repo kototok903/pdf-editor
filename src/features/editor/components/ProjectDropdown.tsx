@@ -26,7 +26,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { CompressPdfDialog } from "@/features/editor/components/CompressPdfDialog";
 import { ProjectDetailsDialog } from "@/features/editor/components/ProjectDetailsDialog";
-import type { Project } from "@/features/editor/lib/editor-projects";
+import {
+  getProjectDisplayName,
+  type Project,
+} from "@/features/editor/lib/editor-projects";
 import type { PdfProjectMetadata } from "@/features/pdf/lib/pdf-metadata";
 import type { PageSize } from "@/features/pdf/pdf-types";
 import type { PdfCompressionPresetId } from "@/features/pdf-compression/compression-types";
@@ -76,7 +79,9 @@ export const ProjectDropdown = memo(function ProjectDropdown({
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   const [isEditMetadataDialogOpen, setIsEditMetadataDialogOpen] =
     useState(false);
-  const activeProjectDisplayName = activeProject?.metadata?.title ?? fileName;
+  const activeProjectDisplayName = activeProject
+    ? getProjectDisplayName(activeProject)
+    : fileName;
 
   return (
     <div>
@@ -297,10 +302,6 @@ export const ProjectDropdown = memo(function ProjectDropdown({
 });
 
 ProjectDropdown.displayName = "ProjectDropdown";
-
-function getProjectDisplayName(project: Project) {
-  return project.metadata?.title ?? project.fileName;
-}
 
 function formatProjectLastModified(lastModifiedAt: number) {
   const elapsedMs = Math.max(0, Date.now() - lastModifiedAt);
