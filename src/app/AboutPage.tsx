@@ -59,7 +59,7 @@ export function AboutPage() {
   }, [isDark]);
 
   return (
-    <div className="h-screen overflow-y-auto bg-background text-foreground">
+    <div className="h-screen overflow-y-auto overflow-x-hidden bg-background text-foreground">
       <header className="border-b border-border bg-toolbar">
         <div className="mx-auto flex h-12 w-full max-w-7xl items-center justify-between gap-1.5 px-2.5">
           <a
