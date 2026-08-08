@@ -24,6 +24,23 @@ const pdfjsAssetContentTypes: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
+function aboutPageDevRoutePlugin(): Plugin {
+  return {
+    name: "about-page-dev-route",
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        const [pathname, search] = request.url?.split("?", 2) ?? [];
+
+        if (pathname === "/about") {
+          request.url = `/about/${search ? `?${search}` : ""}`;
+        }
+
+        next();
+      });
+    },
+  };
+}
+
 function pdfjsAssetsPlugin(): Plugin {
   return {
     name: "pdfjs-assets",
@@ -97,7 +114,20 @@ export default defineConfig(() => {
   const isAgplCompressionEnabled = process.env.VITE_ENABLE_AGPL === "true";
 
   return {
-    plugins: [react(), tailwindcss(), pdfjsAssetsPlugin()],
+    build: {
+      rolldownOptions: {
+        input: {
+          about: path.resolve(__dirname, "about/index.html"),
+          main: path.resolve(__dirname, "index.html"),
+        },
+      },
+    },
+    plugins: [
+      aboutPageDevRoutePlugin(),
+      react(),
+      tailwindcss(),
+      pdfjsAssetsPlugin(),
+    ],
     resolve: {
       alias: {
         "@/features/pdf-compression/pymupdf-engine": path.resolve(

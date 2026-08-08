@@ -19,7 +19,7 @@ export function PdfUploadEmptyState({
   return (
     <div
       className={cn(
-        "mx-auto flex min-h-105 w-full max-w-xl flex-col items-center justify-center rounded-lg border border-dashed border-border bg-toolbar/70 px-8 text-center transition-colors",
+        "mx-auto flex flex-col gap-5 min-h-105 w-full max-w-xl items-center justify-center rounded-lg border border-dashed border-border bg-toolbar/70 px-8 text-center transition-colors",
         isPdfDropActive && "border-primary bg-primary/10",
       )}
     >
@@ -32,13 +32,18 @@ export function PdfUploadEmptyState({
       >
         <FileIcon aria-hidden="true" />
       </div>
-      <h1 className="mt-5 text-xl font-semibold">{title}</h1>
-      <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-        {description}
-      </p>
-      <Button className="mt-5" onClick={onOpenFile} type="button">
-        Open PDF
-      </Button>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p className="max-w-sm text-sm text-muted-foreground">{description}</p>
+      </div>
+      <div className="flex flex-col gap-1.5 items-center">
+        <Button onClick={onOpenFile} type="button">
+          Open PDF
+        </Button>
+        <Button asChild size="sm" variant="link">
+          <a href="/about">About this editor</a>
+        </Button>
+      </div>
     </div>
   );
 }
