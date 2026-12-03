@@ -38,6 +38,7 @@ import {
   pdfRectToViewportRect,
   viewportRectToPdfRect,
 } from "@/features/editor/lib/overlay-coordinate-utils";
+import { isPlatformModKey } from "@/lib/platform-utils";
 import { cn } from "@/lib/utils";
 
 type OverlayLayerProps = {
@@ -125,6 +126,7 @@ export const OverlayLayer = memo(function OverlayLayer({
   >({});
   const [selectedOverlayElement, setSelectedOverlayElement] =
     useState<HTMLDivElement | null>(null);
+  const [isPageSnapBypassed, setIsPageSnapBypassed] = useState(false);
   const moveableRef = useRef<Moveable | null>(null);
   const overlayLayerRef = useRef<HTMLDivElement | null>(null);
   const skipClickSelectionOverlayIdRef = useRef<string | null>(null);
@@ -168,6 +170,14 @@ export const OverlayLayer = memo(function OverlayLayer({
   const selectedMoveableStyle = getMoveableHandleOffsetStyle(
     selectedRotationDegrees,
   );
+  const selectedSnappable = getMoveableSnappable({
+    canRotate: canRotateSelectedOverlay,
+    canSnapToPage: canTransformSelectedOverlay && !isPageSnapBypassed,
+  });
+  const selectedSnapDirections =
+    selectedOverlay?.type === "text"
+      ? textPageSnapDirections
+      : defaultPageSnapDirections;
   const textTransformTargetRect =
     selectedOverlay?.type === "text" && selectedViewportRect
       ? getTextTransformTargetRect(
@@ -293,6 +303,31 @@ export const OverlayLayer = memo(function OverlayLayer({
     },
     [liveTextResizeRects, onUpdateTextOverlay, pageOverlays, scale],
   );
+
+  useEffect(() => {
+    if (!canTransformSelectedOverlay) {
+      return;
+    }
+
+    function syncPageSnapBypass(event: KeyboardEvent) {
+      setIsPageSnapBypassed(isPlatformModKey(event));
+    }
+
+    function resetPageSnapBypass() {
+      setIsPageSnapBypassed(false);
+    }
+
+    window.addEventListener("keydown", syncPageSnapBypass);
+    window.addEventListener("keyup", syncPageSnapBypass);
+    window.addEventListener("blur", resetPageSnapBypass);
+
+    return () => {
+      window.removeEventListener("keydown", syncPageSnapBypass);
+      window.removeEventListener("keyup", syncPageSnapBypass);
+      window.removeEventListener("blur", resetPageSnapBypass);
+      setIsPageSnapBypassed(false);
+    };
+  }, [canTransformSelectedOverlay]);
 
   useEffect(() => {
     const frameId = requestAnimationFrame(() => {
@@ -617,7 +652,10 @@ export const OverlayLayer = memo(function OverlayLayer({
         container={null}
         draggable={canTransformSelectedOverlay}
         edge={false}
+        elementSnapDirections={false}
         flushSync={flushSync}
+        horizontalGuidelines={pageSnapGuidelines}
+        isDisplaySnapDigit={false}
         keepRatio={selectedKeepRatio}
         onDrag={(event: OnDrag) => {
           const datas = event.datas as MoveableEventData;
@@ -800,13 +838,16 @@ export const OverlayLayer = memo(function OverlayLayer({
         resizable={canResizeSelectedOverlay}
         rotatable={canRotateSelectedOverlay}
         rotationPosition="top"
-        snappable={canRotateSelectedOverlay ? ["rotatable"] : false}
+        snapDirections={selectedSnapDirections}
+        snappable={selectedSnappable}
         snapRotationDegrees={snapRotationDegrees}
         snapRotationThreshold={5}
+        snapThreshold={pageSnapThresholdPx}
         target={selectedOverlayElement}
         throttleDrag={0}
         throttleRotate={1}
         throttleResize={1}
+        verticalGuidelines={pageSnapGuidelines}
         zoom={1}
       />
     </div>
@@ -1066,3 +1107,39 @@ function clampViewportOverlayRect(
 const minMoveableSideSize = 8;
 const moveableCornerHandleOffset = 6;
 const snapRotationDegrees = [0, 45, 90, 135, 180, 225, 270, 315, 360];
+const pageSnapGuidelines = ["0%", "50%", "100%"]; // use percentages to not worry about zoom level
+const pageSnapThresholdPx = 6;
+const defaultPageSnapDirections = {
+  bottom: true,
+  center: true,
+  left: true,
+  middle: true,
+  right: true,
+  top: true,
+};
+// A hack for Text overlays:
+// The text transform target only covers the first line, so its bottom and
+// vertical middle don't match the rendered text block.
+const textPageSnapDirections = {
+  bottom: false,
+  center: true,
+  left: true,
+  middle: false,
+  right: true,
+  top: true,
+};
+
+function getMoveableSnappable({
+  canRotate,
+  canSnapToPage,
+}: {
+  canRotate: boolean;
+  canSnapToPage: boolean;
+}) {
+  const snappableAbles = [
+    ...(canSnapToPage ? ["draggable", "resizable"] : []),
+    ...(canRotate ? ["rotatable"] : []),
+  ];
+
+  return snappableAbles.length > 0 ? snappableAbles : false;
+}
