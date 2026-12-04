@@ -13,6 +13,7 @@ import {
   defaultWhiteoutOverlay,
 } from "@/features/editor/lib/overlay-defaults";
 import { isStandardTextFontId } from "@/features/editor/lib/text-font-id-utils";
+import { isRecord } from "@/lib/utils";
 
 export type ResolvedEditorThemeName = "dark" | "light";
 export type EditorThemeName = "system" | ResolvedEditorThemeName;
@@ -179,10 +180,6 @@ function getBrowserStorage() {
   } catch {
     return undefined;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function asBoolean(value: unknown, fallback: boolean) {

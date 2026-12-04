@@ -5,6 +5,7 @@ import {
   activeDraftKey,
   clearActiveDraft,
   type PersistedEditorDraftRecord,
+  type PersistedEditorProjectRecord,
   putPersistedImageAssets,
   readActiveDraft,
   readPersistedImageAssets,
@@ -20,6 +21,10 @@ import {
   imageAssetFromPersistedRecord,
   toPersistedImageAssetRecord,
 } from "@/features/editor/lib/persisted-image-assets";
+import {
+  getPersistedProjectRecordId,
+  partitionPersistedProjectRecords,
+} from "@/features/editor/lib/persisted-project-records";
 import type { LoadedPdfDocument } from "@/features/pdf/pdf-types";
 
 export type LocalDraftHydrationState =
@@ -29,8 +34,14 @@ export type LocalDraftHydrationState =
   | "error";
 
 type LocalDraftHydrationResult = {
+  didFailToReadDraft: boolean;
+  didFailToReadImageAssets: boolean;
+  /**
+   * When `draft.projects` is present, it contains only the restorable projects.
+   */
   draft: PersistedEditorDraftRecord | null;
   imageAssets: ImageAsset[];
+  unrestorableProjectCount: number;
 };
 
 type ProjectModifiedAtCache = Map<
@@ -62,52 +73,84 @@ export function useLocalDraftPersistence({
   const [hydrationState, setHydrationState] =
     useState<LocalDraftHydrationState>("idle");
   const projectModifiedAtCacheRef = useRef<ProjectModifiedAtCache>(new Map());
+  const unrestorableProjectRecordsRef = useRef<unknown[]>([]);
+  // Stored data that failed to load must never be overwritten by the empty
+  // in-memory state, so persistence stays off for the rest of the session.
+  const isPersistenceDisabled = hydrationState === "error";
+  const canPersist = isReadyToPersist && !isPersistenceDisabled;
 
   const hydrateLocalDraft =
     useCallback(async (): Promise<LocalDraftHydrationResult> => {
       setHydrationState("hydrating");
 
-      try {
-        const persistedImages = await readPersistedImageAssets();
-        const restoredImageAssets = persistedImages.flatMap((record) => {
-          try {
-            return [imageAssetFromPersistedRecord(record)];
-          } catch {
-            return [];
-          }
-        });
-        const draft = await readActiveDraft();
+      const [imageAssetsResult, draftResult] = await Promise.allSettled([
+        readPersistedImageAssets(),
+        readActiveDraft(),
+      ]);
+      const restoredImageAssets =
+        imageAssetsResult.status === "fulfilled"
+          ? imageAssetsResult.value.flatMap((record) => {
+              try {
+                return [imageAssetFromPersistedRecord(record)];
+              } catch {
+                return [];
+              }
+            })
+          : [];
+      const restoredDraft = getRestorableDraft(
+        draftResult.status === "fulfilled" ? draftResult.value : null,
+      );
+      const didFailToReadDraft =
+        draftResult.status === "rejected" || restoredDraft.isUnreadable;
 
-        setHydrationState("hydrated");
+      unrestorableProjectRecordsRef.current = didFailToReadDraft
+        ? []
+        : restoredDraft.unrestorableProjectRecords;
+      setHydrationState(didFailToReadDraft ? "error" : "hydrated");
 
-        return {
-          draft,
-          imageAssets: restoredImageAssets,
-        };
-      } catch {
-        try {
-          await clearActiveDraft();
-        } catch {
-          // Restore failure should not make the editor unusable.
-        }
-
-        setHydrationState("error");
-
-        return {
-          draft: null,
-          imageAssets: [],
-        };
-      }
+      return {
+        didFailToReadDraft,
+        didFailToReadImageAssets: imageAssetsResult.status === "rejected",
+        draft: didFailToReadDraft ? null : restoredDraft.draft,
+        imageAssets: restoredImageAssets,
+        unrestorableProjectCount: didFailToReadDraft
+          ? 0
+          : restoredDraft.unrestorableProjectRecords.length,
+      };
     }, []);
 
-  const clearStoredDraft = useCallback(async () => {
-    await clearActiveDraft();
+  const disablePersistence = useCallback(() => {
+    setHydrationState("error");
   }, []);
+
+  const resetPersistenceAfterStorageCleared = useCallback(() => {
+    unrestorableProjectRecordsRef.current = [];
+    setHydrationState("hydrated");
+  }, []);
+
+  const clearStoredDraft = useCallback(async () => {
+    if (isPersistenceDisabled) {
+      return;
+    }
+
+    if (unrestorableProjectRecordsRef.current.length > 0) {
+      await writeUnrestorableProjectRecords(
+        unrestorableProjectRecordsRef.current,
+      );
+      return;
+    }
+
+    await clearActiveDraft();
+  }, [isPersistenceDisabled]);
 
   const persistLocalDraftNow = useCallback(
     async (options: { projects?: Project[] } = {}) => {
       if (!isReadyToPersist) {
         return;
+      }
+
+      if (isPersistenceDisabled) {
+        throw new Error("Local saving is disabled for this session.");
       }
 
       await persistRecentImages(imageAssets);
@@ -119,6 +162,7 @@ export function useLocalDraftPersistence({
         imageAssets,
         modifiedAtCache: projectModifiedAtCacheRef.current,
         projects: options.projects ?? projects,
+        unrestorableProjectRecords: unrestorableProjectRecordsRef.current,
       });
     },
     [
@@ -127,13 +171,14 @@ export function useLocalDraftPersistence({
       document,
       history,
       imageAssets,
+      isPersistenceDisabled,
       isReadyToPersist,
       projects,
     ],
   );
 
   useEffect(() => {
-    if (!isReadyToPersist) {
+    if (!canPersist) {
       return;
     }
 
@@ -144,10 +189,10 @@ export function useLocalDraftPersistence({
     }, 500);
 
     return () => window.clearTimeout(timeoutId);
-  }, [imageAssets, isReadyToPersist]);
+  }, [canPersist, imageAssets]);
 
   useEffect(() => {
-    if (!isReadyToPersist) {
+    if (!canPersist) {
       return;
     }
 
@@ -160,6 +205,7 @@ export function useLocalDraftPersistence({
         imageAssets,
         modifiedAtCache: projectModifiedAtCacheRef.current,
         projects,
+        unrestorableProjectRecords: unrestorableProjectRecordsRef.current,
       }).catch(() => {
         // Persistence is best-effort; editing should continue.
       });
@@ -168,21 +214,71 @@ export function useLocalDraftPersistence({
     return () => window.clearTimeout(timeoutId);
   }, [
     activeProjectId,
+    canPersist,
     currentPage,
     document,
     history,
     imageAssets,
-    isReadyToPersist,
     overlays,
     projects,
   ]);
 
   return {
     clearStoredDraft,
+    disablePersistence,
     hydrateLocalDraft,
     hydrationState,
     persistLocalDraftNow,
+    resetPersistenceAfterStorageCleared,
   };
+}
+
+function getRestorableDraft(draft: PersistedEditorDraftRecord | null): {
+  draft: PersistedEditorDraftRecord | null;
+  isUnreadable: boolean;
+  unrestorableProjectRecords: unknown[];
+} {
+  if (draft === null || draft === undefined) {
+    return { draft: null, isUnreadable: false, unrestorableProjectRecords: [] };
+  }
+
+  if (typeof draft !== "object") {
+    return { draft: null, isUnreadable: true, unrestorableProjectRecords: [] };
+  }
+
+  if (draft.projects === undefined) {
+    return { draft, isUnreadable: false, unrestorableProjectRecords: [] };
+  }
+
+  if (!Array.isArray(draft.projects)) {
+    return { draft: null, isUnreadable: true, unrestorableProjectRecords: [] };
+  }
+
+  const { restorable, unrestorable } = partitionPersistedProjectRecords(
+    draft.projects,
+  );
+
+  return {
+    draft: { ...draft, projects: restorable },
+    isUnreadable: false,
+    unrestorableProjectRecords: unrestorable,
+  };
+}
+
+async function writeUnrestorableProjectRecords(
+  unrestorableProjectRecords: unknown[],
+) {
+  await writeActiveDraft({
+    currentPage: 1,
+    documentSources: [],
+    fileName: "",
+    id: activeDraftKey,
+    imageAssetIds: [],
+    overlays: [],
+    pdfBytes: new ArrayBuffer(0),
+    projects: unrestorableProjectRecords as PersistedEditorProjectRecord[],
+    updatedAt: Date.now(),
+  });
 }
 
 async function persistRecentImages(imageAssets: ImageAsset[]) {
@@ -199,6 +295,7 @@ async function persistActiveDraft({
   imageAssets,
   modifiedAtCache,
   projects,
+  unrestorableProjectRecords,
 }: {
   activeProjectId: string | null;
   currentPage: number;
@@ -207,6 +304,7 @@ async function persistActiveDraft({
   imageAssets: ImageAsset[];
   modifiedAtCache: ProjectModifiedAtCache;
   projects: Project[];
+  unrestorableProjectRecords: unknown[];
 }) {
   const projectsToPersist = getProjectsToPersist({
     activeProjectId,
@@ -216,9 +314,24 @@ async function persistActiveDraft({
     modifiedAtCache,
     projects,
   });
+  const projectIdsToPersist = new Set(
+    projectsToPersist.map((project) => project.id),
+  );
+  const preservedProjectRecords = unrestorableProjectRecords.filter(
+    (record) => {
+      const recordId = getPersistedProjectRecordId(record);
+
+      return recordId === null || !projectIdsToPersist.has(recordId);
+    },
+  ) as PersistedEditorProjectRecord[];
 
   if (projectsToPersist.length === 0) {
-    await clearActiveDraft();
+    if (preservedProjectRecords.length > 0) {
+      await writeUnrestorableProjectRecords(preservedProjectRecords);
+    } else {
+      await clearActiveDraft();
+    }
+
     return;
   }
 
@@ -243,19 +356,22 @@ async function persistActiveDraft({
     originalMetadata: activeProject.originalMetadata,
     pdfBytes: activeProject.pdfBytes,
     projectId: activeProject.id,
-    projects: projectsToPersist.map((project) => ({
-      createdAt: project.createdAt,
-      currentPage: project.currentPage,
-      documentSources: project.documentSources,
-      fileName: project.fileName,
-      history: project.history,
-      id: project.id,
-      metadata: project.metadata,
-      originalMetadata: project.originalMetadata,
-      pageCount: project.pageCount,
-      pdfBytes: project.pdfBytes,
-      updatedAt: project.lastModifiedAt,
-    })),
+    projects: [
+      ...projectsToPersist.map((project) => ({
+        createdAt: project.createdAt,
+        currentPage: project.currentPage,
+        documentSources: project.documentSources,
+        fileName: project.fileName,
+        history: project.history,
+        id: project.id,
+        metadata: project.metadata,
+        originalMetadata: project.originalMetadata,
+        pageCount: project.pageCount,
+        pdfBytes: project.pdfBytes,
+        updatedAt: project.lastModifiedAt,
+      })),
+      ...preservedProjectRecords,
+    ],
     updatedAt: activeProject.lastModifiedAt,
   });
 }

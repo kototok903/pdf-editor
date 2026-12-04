@@ -41,11 +41,11 @@ import type {
   TextOverlayDefaults,
   TextOverlayPatch,
 } from "@/features/editor/editor-types";
-import { rgbArrayToHex } from "@/features/editor/lib/editor-utils";
 import {
   type DocumentTextFontMenuOption,
   textFontOptions,
 } from "@/features/editor/lib/text-fonts";
+import { rgbArrayToHex } from "@/lib/color-utils";
 
 type TextToolButtonProps = {
   disabled: boolean;

@@ -19,8 +19,8 @@ import type {
   MarkOverlayPatch,
   MarkType,
 } from "@/features/editor/editor-types";
-import { rgbArrayToHex } from "@/features/editor/lib/editor-utils";
 import { markDefinitions } from "@/features/editor/lib/mark-definitions";
+import { rgbArrayToHex } from "@/lib/color-utils";
 
 type MarkToolDropdownProps = {
   color: string;

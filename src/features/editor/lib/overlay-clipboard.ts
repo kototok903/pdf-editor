@@ -7,6 +7,7 @@ import type {
 import { isSupportedMarkType } from "@/features/editor/lib/mark-definitions";
 import { normalizeRotationDegrees } from "@/features/editor/lib/overlay-coordinate-utils";
 import { isSupportedTextFontId } from "@/features/editor/lib/text-font-id-utils";
+import { clamp, isFiniteNumber, isRecord } from "@/lib/utils";
 
 export const APP_OVERLAY_MIME_TYPE =
   "web application/x-pdf-editor-overlay+json";
@@ -213,20 +214,8 @@ function isPdfRect(value: unknown): value is PdfRect {
   );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
 function isOptionalFiniteNumber(value: unknown) {
   return value === undefined || isFiniteNumber(value);
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
 export function getOverlayClipboardPayloadKey(

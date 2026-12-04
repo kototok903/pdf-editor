@@ -12,6 +12,7 @@ import {
   getDocumentTextFontId,
   isDocumentTextFontId,
 } from "@/features/editor/lib/text-font-id-utils";
+import { groupBy } from "@/lib/utils";
 
 export type StandardTextFontOption = {
   assetUrl: string;
@@ -244,21 +245,4 @@ function sortDocumentFontOptionsByLabel<T extends { label: string }>(
       sensitivity: "base",
     }),
   );
-}
-
-function groupBy<T, K>(values: T[], getKey: (value: T) => K) {
-  const groups = new Map<K, T[]>();
-
-  for (const value of values) {
-    const key = getKey(value);
-    const group = groups.get(key);
-
-    if (group) {
-      group.push(value);
-    } else {
-      groups.set(key, [value]);
-    }
-  }
-
-  return groups;
 }

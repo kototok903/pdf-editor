@@ -1,4 +1,5 @@
 import type { PdfRect, ViewportRect } from "@/features/editor/editor-types";
+import { clamp } from "@/lib/utils";
 
 const defaultOverlayHeight = 32;
 const defaultOverlayWidth = 140;
@@ -229,10 +230,6 @@ export function nudgeOverlayRect(
     minVisibleOverlaySize,
     rotationDegrees,
   );
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
 }
 
 export function normalizeRotationDegrees(rotationDegrees: number) {

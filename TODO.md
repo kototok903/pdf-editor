@@ -38,3 +38,4 @@ Remove items from this list when they're done.
 - Add in-progress toast on export start, dismiss it on export success/failure.
 - Add OCR support.
 - Add an ability to upload / add pages in image formats (JPG, PNG, etc.), basically convert images to PDF.
+- Add UI (probably dialog or a sidebar) to view and navigae Undo-Redo history.

@@ -1,4 +1,5 @@
 import type { ImageAsset } from "@/features/editor/editor-types";
+import { arrayBufferToHex } from "@/lib/binary-utils";
 
 export const supportedImageTypes = [
   { extensions: [".png"], label: "PNG", mimeTypes: ["image/png"] },
@@ -195,12 +196,6 @@ export async function createImageSha256Signature(blob: Blob) {
   );
 
   return arrayBufferToHex(digest);
-}
-
-function arrayBufferToHex(buffer: ArrayBuffer) {
-  return [...new Uint8Array(buffer)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 function loadImageDimensions(objectUrl: string) {

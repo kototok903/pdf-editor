@@ -31,10 +31,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { rgbArrayToHex } from "@/features/editor/lib/editor-utils";
 import type { SignatureFontId } from "@/features/editor/lib/signature-fonts";
 import { signatureFontOptions } from "@/features/editor/lib/signature-fonts";
 import { rasterizeDrawnSignature } from "@/features/editor/lib/signature-rasterizer";
+import { rgbArrayToHex } from "@/lib/color-utils";
 import { cn } from "@/lib/utils";
 
 export type SignatureCreateInput =

@@ -18,7 +18,7 @@ import type {
   WhiteoutOverlayDefaults,
   WhiteoutOverlayPatch,
 } from "@/features/editor/editor-types";
-import { rgbArrayToHex } from "@/features/editor/lib/editor-utils";
+import { rgbArrayToHex } from "@/lib/color-utils";
 
 type WhiteoutToolButtonProps = {
   disabled: boolean;

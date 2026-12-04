@@ -81,7 +81,7 @@ import { createDocumentSource } from "@/features/editor/lib/document-pages";
 import { usePdfSourceDocuments } from "@/features/pdf/hooks/usePdfDocument";
 import { loadPdfDocument } from "@/features/pdf/lib/pdfjs";
 import type { LoadedPdfDocument } from "@/features/pdf/pdf-types";
-import { cn } from "@/lib/utils";
+import { cn, groupBy } from "@/lib/utils";
 
 export type OrganizePagesDialogSaveInput = {
   documentPages: DocumentPage[];
@@ -167,7 +167,7 @@ export function OrganizePagesDialog({
     [draftPages, isRangeDirty, rangeInput, selectedRangesLabel],
   );
   const draftOverlaysByPageId = useMemo(
-    () => groupOverlaysByPageId(draftOverlays),
+    () => groupBy(draftOverlays, (overlay) => overlay.pageId),
     [draftOverlays],
   );
   const summary = useMemo(
@@ -1243,20 +1243,4 @@ function createPlaceholderPages(pageCount: number): DocumentPage[] {
     sourceId: "source",
     sourcePageNumber: index + 1,
   }));
-}
-
-function groupOverlaysByPageId(overlays: EditorOverlay[]) {
-  const overlaysByPageId = new Map<DocumentPageId, EditorOverlay[]>();
-
-  for (const overlay of overlays) {
-    const pageOverlays = overlaysByPageId.get(overlay.pageId);
-
-    if (pageOverlays) {
-      pageOverlays.push(overlay);
-    } else {
-      overlaysByPageId.set(overlay.pageId, [overlay]);
-    }
-  }
-
-  return overlaysByPageId;
 }

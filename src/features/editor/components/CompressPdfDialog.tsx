@@ -21,7 +21,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { pdfCompressionPresets } from "@/features/pdf-compression/compression-presets";
 import type { PdfCompressionPresetId } from "@/features/pdf-compression/compression-types";
-import { isAgplCompressionEnabled } from "@/lib/is-agpl-enabled";
+import { isAgplCompressionEnabled } from "@/lib/feature-flags";
 
 type CompressPdfDialogProps = {
   isExporting: boolean;

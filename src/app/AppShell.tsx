@@ -93,7 +93,6 @@ import {
   usePdfSourceDocuments,
 } from "@/features/pdf/hooks/usePdfDocument";
 import { usePdfPageSizes } from "@/features/pdf/hooks/usePdfPageSizes";
-import { isDocumentFontExtractionEnabled } from "@/features/pdf/lib/pdf-font-extraction-config";
 import {
   createPdfFormFieldRegistry,
   createPdfFormValueFromElement,
@@ -117,6 +116,8 @@ import type {
   PdfSearchMatch,
   PdfSearchOptions,
 } from "@/features/pdf-search/pdf-search-types";
+import { copyToArrayBuffer } from "@/lib/binary-utils";
+import { isDocumentFontExtractionEnabled } from "@/lib/feature-flags";
 
 const zoomStep = 0.1;
 const emptySearchMatchesByPage = new Map<number, PdfSearchMatch[]>();
@@ -1520,9 +1521,9 @@ export function AppShell() {
 }
 
 function downloadBytes(bytes: Uint8Array, fileName: string) {
-  const arrayBuffer = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(arrayBuffer).set(bytes);
-  const blob = new Blob([arrayBuffer], { type: "application/pdf" });
+  const blob = new Blob([copyToArrayBuffer(bytes)], {
+    type: "application/pdf",
+  });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
 

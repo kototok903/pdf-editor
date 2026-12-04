@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { clamp, cn, getFiniteNumber } from "@/lib/utils";
 
 interface ColorPickerContextValue {
   hue: number;
@@ -206,10 +206,6 @@ export const ColorPicker = ({
     </ColorPickerContext.Provider>
   );
 };
-
-function getFiniteNumber(value: number, fallback: number) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 type HslaColor = {
   alpha: number;
@@ -622,14 +618,6 @@ export const ColorPickerFormat = ({
 
   return null;
 };
-
-function clamp(value: number, min: number, max: number) {
-  if (Number.isNaN(value)) {
-    return min;
-  }
-
-  return Math.min(max, Math.max(min, value));
-}
 
 function isHexColor(value: string) {
   return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);

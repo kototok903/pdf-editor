@@ -1,4 +1,6 @@
 import type { PDFDocumentProxy } from "@/features/pdf/pdf-types";
+import { copyToArrayBuffer } from "@/lib/binary-utils";
+import { isRecord } from "@/lib/utils";
 
 type ExtractPdfFontsOptions = {
   pageCount: number;
@@ -110,7 +112,7 @@ async function createExtractedPdfFont(
   pdfJsFont: PdfJsFontObject | null,
 ): Promise<ExtractedPdfFont> {
   const data = pdfJsFont?.data ?? null;
-  const bytes = data ? copyUint8ArrayToArrayBuffer(data) : null;
+  const bytes = data ? copyToArrayBuffer(data) : null;
   const [canLoadInBrowser, canEmbedWithPdfLib, supportedCodePoints] =
     await Promise.all([
       validateBrowserFont(fontName, bytes),
@@ -259,7 +261,7 @@ function getUnavailablePdfFontReason(font: ExtractedPdfFont) {
 }
 
 function isPdfJsFontObject(value: unknown): value is PdfJsFontObject {
-  if (typeof value !== "object" || value === null) {
+  if (!isRecord(value)) {
     return false;
   }
 
@@ -267,19 +269,11 @@ function isPdfJsFontObject(value: unknown): value is PdfJsFontObject {
 }
 
 function isPdfTextItemWithFont(value: unknown): value is PdfTextItemWithFont {
-  if (typeof value !== "object" || value === null) {
+  if (!isRecord(value)) {
     return false;
   }
 
   return "fontName" in value && typeof value.fontName === "string";
-}
-
-function copyUint8ArrayToArrayBuffer(value: Uint8Array) {
-  const buffer = new ArrayBuffer(value.length);
-  const copy = new Uint8Array(buffer);
-  copy.set(value);
-
-  return buffer;
 }
 
 function getPrintableAsciiCodePoints() {

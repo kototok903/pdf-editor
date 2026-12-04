@@ -132,17 +132,22 @@ export function useEditorProjectSession({
     getProjectIdFromPath(window.location.pathname),
   );
   const initialRouteProjectIdRef = useRef(routeProjectId);
-  const { clearStoredDraft, hydrateLocalDraft, persistLocalDraftNow } =
-    useLocalDraftPersistence({
-      activeProjectId,
-      currentPage,
-      document,
-      history,
-      imageAssets,
-      isReadyToPersist: isLocalDraftReady,
-      overlays,
-      projects,
-    });
+  const {
+    clearStoredDraft,
+    disablePersistence,
+    hydrateLocalDraft,
+    persistLocalDraftNow,
+    resetPersistenceAfterStorageCleared,
+  } = useLocalDraftPersistence({
+    activeProjectId,
+    currentPage,
+    document,
+    history,
+    imageAssets,
+    isReadyToPersist: isLocalDraftReady,
+    overlays,
+    projects,
+  });
   const resetEmptyProjectHistory = useCallback(() => {
     resetHistory([], null, undefined, []);
   }, [resetHistory]);
@@ -209,12 +214,14 @@ export function useEditorProjectSession({
         replaceImageAssets(restoredDraft.imageAssets);
       }
 
-      if (restoredDraft.draft) {
-        const restoredProjects =
-          restoredDraft.draft.projects?.map(createProjectFromPersistedRecord) ??
-          [];
+      showLocalDraftHydrationToasts(restoredDraft);
 
-        if (restoredProjects.length > 0) {
+      if (restoredDraft.draft) {
+        if (restoredDraft.draft.projects) {
+          const restoredProjects = restoredDraft.draft.projects.map(
+            createProjectFromPersistedRecord,
+          );
+
           setProjects(restoredProjects);
 
           const targetProject = initialRouteProjectId
@@ -313,14 +320,10 @@ export function useEditorProjectSession({
               resetEmptyProjectHistory();
             }
           } else {
-            try {
-              await clearStoredDraft();
-            } catch {
-              // The restore path already failed; keep the editor usable.
-            }
-
+            // Keep the stored draft intact: the failure may be temporary.
+            disablePersistence();
             toast.error("Unable to restore project", {
-              description: "The saved local project was removed.",
+              description: localSavingDisabledDescription,
             });
           }
         }
@@ -337,8 +340,8 @@ export function useEditorProjectSession({
       isCancelled = true;
     };
   }, [
-    clearStoredDraft,
     clearFile,
+    disablePersistence,
     hydrateLocalDraft,
     openBytes,
     replaceImageAssets,
@@ -973,6 +976,7 @@ export function useEditorProjectSession({
 
   const clearProjectSessionForLocalData = useCallback(async () => {
     await clearEditorDraftDatabase();
+    resetPersistenceAfterStorageCleared();
 
     setProjects([]);
     setActiveProjectId(null);
@@ -987,6 +991,7 @@ export function useEditorProjectSession({
     clearFile,
     replaceProjectPath,
     resetEmptyProjectHistory,
+    resetPersistenceAfterStorageCleared,
     resetProjectRuntimeState,
     setCurrentPage,
   ]);
@@ -1022,6 +1027,44 @@ export function useEditorProjectSession({
     updateActiveProjectDocumentSources,
     updateActiveProjectMetadata,
   };
+}
+
+const localSavingDisabledDescription =
+  "Your saved data was kept, but changes in this tab won't be saved. Reload the page to try again, or clear local data in Settings.";
+
+function showLocalDraftHydrationToasts({
+  didFailToReadDraft,
+  didFailToReadImageAssets,
+  unrestorableProjectCount,
+}: {
+  didFailToReadDraft: boolean;
+  didFailToReadImageAssets: boolean;
+  unrestorableProjectCount: number;
+}) {
+  if (didFailToReadDraft) {
+    toast.error("Unable to load saved projects", {
+      description: localSavingDisabledDescription,
+    });
+  }
+
+  if (didFailToReadImageAssets) {
+    toast.error("Unable to load saved images", {
+      description:
+        "Some images may be missing in this tab. Reload the page to try again.",
+    });
+  }
+
+  if (unrestorableProjectCount > 0) {
+    toast.error(
+      unrestorableProjectCount === 1
+        ? "A saved project couldn't be restored"
+        : `${unrestorableProjectCount} saved projects couldn't be restored`,
+      {
+        description:
+          "They were kept in this browser's storage, but they can't be opened.",
+      },
+    );
+  }
 }
 
 async function readProjectMetadata(document: LoadedPdfDocument) {
