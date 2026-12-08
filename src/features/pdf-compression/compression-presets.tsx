@@ -1,8 +1,10 @@
 import { FlameKindlingIcon } from "lucide-react";
 
+import type { PyMuPdfImageCompressionOptions } from "@/engines/pymupdf/pymupdf-types";
 import type {
   PdfCompressionPreset,
   PdfCompressionPresetId,
+  PdfLossyCompressionPresetId,
 } from "@/features/pdf-compression/compression-types";
 
 export const pdfCompressionPresets: PdfCompressionPreset[] = [
@@ -53,6 +55,16 @@ export const pdfCompressionPresets: PdfCompressionPreset[] = [
     license: "agpl",
   },
 ];
+
+export const pdfLossyCompressionImageOptions: Record<
+  PdfLossyCompressionPresetId,
+  PyMuPdfImageCompressionOptions
+> = {
+  "lossy-1": { dpiTarget: 150, dpiThreshold: 180, quality: 82 },
+  "lossy-2": { dpiTarget: 120, dpiThreshold: 150, quality: 72 },
+  "lossy-3": { dpiTarget: 96, dpiThreshold: 120, quality: 55 },
+  "lossy-4": { dpiTarget: 60, dpiThreshold: 90, quality: 30 },
+};
 
 export function getPdfCompressionPreset(presetId: PdfCompressionPresetId) {
   return (

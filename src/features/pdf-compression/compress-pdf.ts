@@ -5,6 +5,7 @@ import { compressWithQpdf } from "@/engines/qpdf/qpdf";
 import {
   getPdfCompressionPreset,
   pdfCompressionPresets,
+  pdfLossyCompressionImageOptions,
 } from "@/features/pdf-compression/compression-presets";
 import type {
   PdfCompressionEngine,
@@ -74,7 +75,7 @@ export async function compressExportedPdf({
 
   const pymupdfOutput = await compressWithPyMuPdf({
     bytes,
-    presetId: preset.id,
+    images: pdfLossyCompressionImageOptions[preset.id],
   });
   const pymupdfBytes = await getValidPdfBytes(pymupdfOutput);
 

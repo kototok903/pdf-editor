@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { PdfLossyCompressionPresetId } from "@/features/pdf-compression/compression-types";
+import type {
+  PyMuPdfCompressionInput,
+  PyMuPdfImageCompressionOptions,
+} from "@/engines/pymupdf/pymupdf-types";
 
 type PyMuPdfConstructor = new (options: { assetPath: string }) => {
   compressPdf: (
@@ -38,31 +41,18 @@ type PyMuPdfCompressionOptions = {
 const defaultPyMuPdfEngineBaseUrl =
   "https://cdn.jsdelivr.net/npm/@bentopdf/pymupdf-wasm@0.11.14/";
 
-const pymupdfPresets: Record<
-  PdfLossyCompressionPresetId,
-  { dpiTarget: number; dpiThreshold: number; quality: number }
-> = {
-  "lossy-1": { dpiTarget: 150, dpiThreshold: 180, quality: 82 },
-  "lossy-2": { dpiTarget: 120, dpiThreshold: 150, quality: 72 },
-  "lossy-3": { dpiTarget: 96, dpiThreshold: 120, quality: 55 },
-  "lossy-4": { dpiTarget: 60, dpiThreshold: 90, quality: 30 },
-};
-
 let pymupdfPromise: Promise<InstanceType<PyMuPdfConstructor>> | null = null;
 
 export async function compressWithPyMuPdf({
   bytes,
-  presetId,
-}: {
-  bytes: Uint8Array;
-  presetId: PdfLossyCompressionPresetId;
-}) {
+  images,
+}: PyMuPdfCompressionInput) {
   const pymupdf = await loadPyMuPdf();
 
   try {
     const result = await pymupdf.compressPdf(
       new Blob([getBlobPart(bytes)], { type: "application/pdf" }),
-      createPyMuPdfCompressionOptions(presetId),
+      createPyMuPdfCompressionOptions(images),
     );
     const output = new Uint8Array(await result.blob.arrayBuffer());
 
@@ -89,17 +79,13 @@ function getBlobPart(bytes: Uint8Array): BlobPart {
 }
 
 function createPyMuPdfCompressionOptions(
-  presetId: PdfLossyCompressionPresetId,
+  images: PyMuPdfImageCompressionOptions,
 ): PyMuPdfCompressionOptions {
-  const preset = pymupdfPresets[presetId];
-
   return {
     images: {
+      ...images,
       convertToGray: false,
-      dpiTarget: preset.dpiTarget,
-      dpiThreshold: preset.dpiThreshold,
       enabled: true,
-      quality: preset.quality,
     },
     save: {
       clean: true,
