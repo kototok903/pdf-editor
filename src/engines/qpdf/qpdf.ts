@@ -2,7 +2,24 @@ import { createQpdfRunner } from "qpdf-run";
 
 const defaultQpdfEngineBaseUrl = "/qpdf-run/";
 
-export async function compressWithQpdf(bytes: Uint8Array) {
+export function compressWithQpdf(bytes: Uint8Array) {
+  return runQpdf(bytes, [
+    "--decode-level=generalized",
+    "--compression-level=9",
+    "--compress-streams=y",
+    "--object-streams=generate",
+  ]);
+}
+
+/**
+ * Removes encryption from a PDF that opens without a password, such as one
+ * that is encrypted only to restrict printing or editing.
+ */
+export function decryptWithQpdf(bytes: Uint8Array) {
+  return runQpdf(bytes, ["--decrypt"]);
+}
+
+async function runQpdf(bytes: Uint8Array, options: string[]) {
   const qpdfEngineUrls = getQpdfEngineUrls();
   const qpdf = await createQpdfRunner({
     qpdfJsUrl: qpdfEngineUrls.qpdfJsUrl,
@@ -13,15 +30,7 @@ export async function compressWithQpdf(bytes: Uint8Array) {
 
   try {
     return await qpdf.runOne({
-      args: [
-        "--decode-level=generalized",
-        "--compression-level=9",
-        "--compress-streams=y",
-        "--object-streams=generate",
-        "--",
-        "input.pdf",
-        "output.pdf",
-      ],
+      args: [...options, "--", "input.pdf", "output.pdf"],
       input: bytes,
       inputName: "input.pdf",
       outputName: "output.pdf",

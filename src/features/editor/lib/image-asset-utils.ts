@@ -31,50 +31,16 @@ const imageMimeTypeLabels: Record<string, string> = Object.fromEntries(
   ),
 );
 
-export async function createImageAssetFromFile(
-  file: File,
-  sha256Signature?: string,
-): Promise<ImageAsset> {
-  return createImageAssetFromBlob({
-    blob: file,
-    name: file.name || "image",
-    sha256Signature,
-    source: "upload",
-  });
-}
-
-export async function createImageAssetFromClipboardBlob(
-  blob: Blob,
-  sha256Signature?: string,
-): Promise<ImageAsset> {
-  return createImageAssetFromBlob({
-    blob,
-    name: getClipboardImageName(blob.type),
-    sha256Signature,
-    source: "clipboard",
-  });
-}
-
-export async function createImageAssetFromSignatureBlob({
-  blob,
-  name,
-  sha256Signature,
-}: {
+export type ImageAssetInput = {
   blob: Blob;
   name: string;
   sha256Signature?: string;
-}): Promise<ImageAsset> {
-  return createImageAssetFromBlob({
-    blob,
-    name,
-    sha256Signature,
-    source: "signature",
-  });
-}
+  source: ImageAsset["source"];
+};
 
-export async function createImageAssetFromUrl(
+export async function fetchImageFromUrl(
   url: string,
-): Promise<ImageAsset> {
+): Promise<{ blob: Blob; name: string }> {
   const response = await fetch(url);
 
   if (!response.ok) {
@@ -89,24 +55,15 @@ export async function createImageAssetFromUrl(
     );
   }
 
-  return createImageAssetFromBlob({
-    blob,
-    name: getFileNameFromUrl(url),
-    source: "url",
-  });
+  return { blob, name: getFileNameFromUrl(url) };
 }
 
-async function createImageAssetFromBlob({
+export async function createImageAsset({
   blob,
   name,
   sha256Signature,
   source,
-}: {
-  blob: Blob;
-  name: string;
-  sha256Signature?: string;
-  source: ImageAsset["source"];
-}) {
+}: ImageAssetInput): Promise<ImageAsset> {
   const objectUrl = URL.createObjectURL(blob);
 
   try {
@@ -130,6 +87,44 @@ async function createImageAssetFromBlob({
     URL.revokeObjectURL(objectUrl);
     throw error;
   }
+}
+
+/**
+ * Images and signatures are deduplicated separately, because they are listed
+ * separately: the same bytes can be both a recent image and a signature.
+ */
+export function getImageAssetDedupeKey({
+  sha256Signature,
+  source,
+}: Pick<ImageAsset, "sha256Signature" | "source">) {
+  return `${source === "signature" ? "signature" : "image"}:${sha256Signature}`;
+}
+
+/**
+ * Returns the assets to list as recents, without repeating the same image.
+ * Duplicates stay in the full asset list, since overlays may reference them.
+ * The most recent duplicate decides whether the image is hidden.
+ */
+export function getRecentImageAssets(
+  imageAssets: readonly ImageAsset[],
+  kind: "image" | "signature",
+) {
+  const seenDedupeKeys = new Set<string>();
+
+  return imageAssets.filter((asset) => {
+    const dedupeKey = getImageAssetDedupeKey(asset);
+
+    if (
+      (asset.source === "signature") !== (kind === "signature") ||
+      seenDedupeKeys.has(dedupeKey)
+    ) {
+      return false;
+    }
+
+    seenDedupeKeys.add(dedupeKey);
+
+    return !asset.isHiddenFromRecents;
+  });
 }
 
 export function getImageMetadataLabel(asset: ImageAsset) {
@@ -183,7 +178,7 @@ function getFileNameFromUrl(url: string) {
   }
 }
 
-function getClipboardImageName(mimeType: string) {
+export function getClipboardImageName(mimeType: string) {
   const extension = mimeType.split("/").at(1);
 
   return extension ? `Pasted image.${extension}` : "Pasted image";

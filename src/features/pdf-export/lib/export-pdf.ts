@@ -48,8 +48,14 @@ import {
   getTextLineHeight,
   wrapTextOverlayLines,
 } from "@/features/pdf-export/lib/export-text-utils";
+import {
+  type DecryptPdf,
+  loadPdfLibDocument,
+} from "@/features/pdf-export/lib/load-pdf-lib-document";
 
 type ExportPdfOptions = {
+  /** Replaces the qpdf-based decryption of encrypted sources. */
+  decryptPdf?: DecryptPdf;
   documentPages?: DocumentPage[];
   documentSources?: DocumentSource[];
   documentFonts?: DocumentTextFontOption[];
@@ -63,18 +69,28 @@ type ExportPdfOptions = {
   selectedPageIds?: DocumentPageId[];
 };
 
+export type ExportPdfResult = {
+  bytes: Uint8Array;
+  /** Image and signature overlays left out because their image is missing. */
+  missingImageCount: number;
+  /** Whether encryption was removed from any of the source PDFs. */
+  wasEncrypted: boolean;
+};
+
 type ExportContext = {
   documentFontsById: Map<TextFontId, DocumentTextFontOption>;
   fontCache: Map<string, PDFFont>;
   fontkitRegistered: boolean;
   imageAssetsById: Map<string, ImageAsset>;
   imageCache: Map<string, Awaited<ReturnType<PDFDocument["embedPng"]>>>;
+  missingImageCount: number;
   pdfDocument: PDFDocument;
 };
 
 const exportedPdfProducer = "PDF Editor by kototok903";
 
 export async function exportPdf({
+  decryptPdf,
   documentPages = [],
   documentSources = [],
   documentFonts = [],
@@ -86,12 +102,13 @@ export async function exportPdf({
   originalPdfBytes,
   overlays,
   selectedPageIds,
-}: ExportPdfOptions) {
+}: ExportPdfOptions): Promise<ExportPdfResult> {
   const exportPages =
     documentPages.length > 0
       ? getExportDocumentPages(documentPages, selectedPageIds)
       : [];
-  const pdfDocument = await createExportPdfDocument({
+  const { pdfDocument, wasEncrypted } = await createExportPdfDocument({
+    decryptPdf,
     documentPages: exportPages,
     documentSources,
     originalPdfBytes,
@@ -109,6 +126,7 @@ export async function exportPdf({
       imageAssets.map((imageAsset) => [imageAsset.id, imageAsset]),
     ),
     imageCache: new Map(),
+    missingImageCount: 0,
     pdfDocument,
   };
 
@@ -151,7 +169,11 @@ export async function exportPdf({
     }
   }
 
-  return pdfDocument.save();
+  return {
+    bytes: await pdfDocument.save(),
+    missingImageCount: context.missingImageCount,
+    wasEncrypted,
+  };
 }
 
 function getFallbackPageIndex(pageId: DocumentPageId) {
@@ -161,10 +183,12 @@ function getFallbackPageIndex(pageId: DocumentPageId) {
 }
 
 async function createExportPdfDocument({
+  decryptPdf,
   documentPages,
   documentSources,
   originalPdfBytes,
 }: {
+  decryptPdf: DecryptPdf | undefined;
   documentPages: DocumentPage[];
   documentSources: DocumentSource[];
   originalPdfBytes: ArrayBuffer;
@@ -173,13 +197,12 @@ async function createExportPdfDocument({
     documentPages.length === 0 ||
     isOriginalSourceOrder(documentPages, documentSources, originalPdfBytes)
   ) {
-    return PDFDocument.load(originalPdfBytes, {
-      updateMetadata: false,
-    });
+    return loadPdfLibDocument(originalPdfBytes, decryptPdf);
   }
 
   const outputDocument = await PDFDocument.create();
   const sourceDocumentsById = new Map<string, PDFDocument>();
+  let wasEncrypted = false;
 
   for (const documentPage of documentPages) {
     const source = documentSources.find(
@@ -193,9 +216,10 @@ async function createExportPdfDocument({
     let sourceDocument = sourceDocumentsById.get(source.id);
 
     if (!sourceDocument) {
-      sourceDocument = await PDFDocument.load(source.bytes, {
-        updateMetadata: false,
-      });
+      const loadedSource = await loadPdfLibDocument(source.bytes, decryptPdf);
+
+      sourceDocument = loadedSource.pdfDocument;
+      wasEncrypted ||= loadedSource.wasEncrypted;
       sourceDocumentsById.set(source.id, sourceDocument);
     }
 
@@ -218,7 +242,7 @@ async function createExportPdfDocument({
     }
   }
 
-  return outputDocument;
+  return { pdfDocument: outputDocument, wasEncrypted };
 }
 
 function normalizePageRotationDegrees(rotationDegrees: number) {
@@ -631,6 +655,7 @@ async function drawImageOverlay(
   const asset = context.imageAssetsById.get(overlay.assetId);
 
   if (!asset) {
+    context.missingImageCount += 1;
     return;
   }
 

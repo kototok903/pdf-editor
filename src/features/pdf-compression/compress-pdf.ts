@@ -1,5 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 
+import { compressWithPyMuPdf } from "@/engines/pymupdf/pymupdf";
+import { compressWithQpdf } from "@/engines/qpdf/qpdf";
 import {
   getPdfCompressionPreset,
   pdfCompressionPresets,
@@ -11,8 +13,6 @@ import type {
   PdfCompressionResult,
   PdfLossyCompressionPresetId,
 } from "@/features/pdf-compression/compression-types";
-import { compressWithQpdf } from "@/features/pdf-compression/engines/qpdf/compress-with-qpdf";
-import { compressWithPyMuPdf } from "@/features/pdf-compression/pymupdf-engine";
 import { isAgplCompressionEnabled } from "@/lib/feature-flags";
 
 type CompressExportedPdfOptions = {

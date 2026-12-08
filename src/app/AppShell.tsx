@@ -110,6 +110,7 @@ import {
   createExportFileName,
   createSelectedPagesExportFileName,
 } from "@/features/pdf-export/lib/export-file-name";
+import type { ExportPdfResult } from "@/features/pdf-export/lib/export-pdf";
 import { SearchSidebar } from "@/features/pdf-search/components/SearchSidebar";
 import { usePdfSearch } from "@/features/pdf-search/hooks/usePdfSearch";
 import type {
@@ -661,7 +662,7 @@ export function AppShell() {
         const { exportPdf } =
           await import("@/features/pdf-export/lib/export-pdf");
         const exportProject = await ensureActiveProjectMetadata();
-        const exportedBytes = await exportPdf({
+        const exportResult = await exportPdf({
           documentFonts: documentFontOptions.filter(
             (fontOption): fontOption is DocumentTextFontOption =>
               fontOption.isAvailable,
@@ -677,14 +678,14 @@ export function AppShell() {
           originalPdfBytes: loadedDocument.bytes,
           overlays,
         });
-        let downloadData = exportedBytes;
+        let downloadData = exportResult.bytes;
         let compressionDescription: string | null = null;
 
         if (presetId !== "original") {
           const { compressExportedPdf } =
             await import("@/features/pdf-compression/compress-pdf");
           const compressionResult = await compressExportedPdf({
-            bytes: exportedBytes,
+            bytes: exportResult.bytes,
             presetId,
           });
 
@@ -696,9 +697,13 @@ export function AppShell() {
 
         downloadBytes(downloadData, fileName);
         exportedFileNamesRef.current.add(fileName);
+        showMissingExportImagesToast(exportResult);
 
         return {
-          description: compressionDescription ?? fileName,
+          description: getExportToastDescription(
+            compressionDescription ?? fileName,
+            exportResult,
+          ),
           message:
             presetId === "original"
               ? "Exported PDF"
@@ -822,7 +827,7 @@ export function AppShell() {
         const { exportPdf } =
           await import("@/features/pdf-export/lib/export-pdf");
         const exportProject = await ensureActiveProjectMetadata();
-        const exportedBytes = await exportPdf({
+        const exportResult = await exportPdf({
           documentFonts: documentFontOptions.filter(
             (fontOption): fontOption is DocumentTextFontOption =>
               fontOption.isAvailable,
@@ -842,11 +847,12 @@ export function AppShell() {
           exportedFileNamesRef.current,
         );
 
-        downloadBytes(exportedBytes, fileName);
+        downloadBytes(exportResult.bytes, fileName);
         exportedFileNamesRef.current.add(fileName);
         toast.success("Exported selected pages", {
-          description: fileName,
+          description: getExportToastDescription(fileName, exportResult),
         });
+        showMissingExportImagesToast(exportResult);
       } catch (error) {
         toast.error("Unable to export selected pages", {
           description: getExportErrorMessage(error),
@@ -1534,6 +1540,30 @@ function downloadBytes(bytes: Uint8Array, fileName: string) {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+function getExportToastDescription(
+  description: string,
+  { wasEncrypted }: Pick<ExportPdfResult, "wasEncrypted">,
+) {
+  return wasEncrypted
+    ? `${description.replace(/\.$/, "")}. The original PDF's permission restrictions were removed.`
+    : description;
+}
+
+function showMissingExportImagesToast({
+  missingImageCount,
+}: Pick<ExportPdfResult, "missingImageCount">) {
+  if (missingImageCount === 0) {
+    return;
+  }
+
+  toast.warning(
+    missingImageCount === 1
+      ? "1 image was not exported"
+      : `${missingImageCount} images were not exported`,
+    { description: "The image data could not be found." },
+  );
 }
 
 function getExportErrorMessage(error: unknown) {

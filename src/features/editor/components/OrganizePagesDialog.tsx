@@ -44,6 +44,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
+import { loadPdfDocument } from "@/engines/pdfjs/pdfjs";
 import { PageThumbnailButton } from "@/features/editor/components/PageThumbnailButton";
 import { sidebarDndSensors } from "@/features/editor/components/sidebar-dnd";
 import type {
@@ -79,7 +80,6 @@ import {
 } from "@/features/editor/lib/document-page-transforms";
 import { createDocumentSource } from "@/features/editor/lib/document-pages";
 import { usePdfSourceDocuments } from "@/features/pdf/hooks/usePdfDocument";
-import { loadPdfDocument } from "@/features/pdf/lib/pdfjs";
 import type { LoadedPdfDocument } from "@/features/pdf/pdf-types";
 import { cn, groupBy } from "@/lib/utils";
 

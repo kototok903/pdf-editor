@@ -2,20 +2,33 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ImageAsset } from "@/features/editor/editor-types";
 import {
-  createImageAssetFromClipboardBlob,
-  createImageAssetFromFile,
-  createImageAssetFromSignatureBlob,
-  createImageAssetFromUrl,
+  createImageAsset,
   createImageSha256Signature,
+  fetchImageFromUrl,
+  getClipboardImageName,
+  getImageAssetDedupeKey,
+  getRecentImageAssets,
+  type ImageAssetInput,
 } from "@/features/editor/lib/image-asset-utils";
 
 export function useImageAssets() {
   const [imageAssets, setImageAssets] = useState<ImageAsset[]>([]);
+  // The source of truth for the asset list. `imageAssets` is its copy for
+  // rendering, which is only updated on the next render.
   const imageAssetsRef = useRef<ImageAsset[]>([]);
+  // Assets that are still being created, so that adding the same image again
+  // in the meantime reuses the asset instead of creating a duplicate.
+  const pendingImageAssetsRef = useRef<Map<string, Promise<ImageAsset>>>(
+    new Map(),
+  );
 
-  useEffect(() => {
-    imageAssetsRef.current = imageAssets;
-  }, [imageAssets]);
+  const updateImageAssets = useCallback(
+    (getNextAssets: (currentAssets: ImageAsset[]) => ImageAsset[]) => {
+      imageAssetsRef.current = getNextAssets(imageAssetsRef.current);
+      setImageAssets(imageAssetsRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     return () => {
@@ -25,137 +38,120 @@ export function useImageAssets() {
     };
   }, []);
 
-  const replaceImageAssets = useCallback((nextAssets: ImageAsset[]) => {
-    setImageAssets((currentAssets) => {
-      revokeReplacedImageAssetObjectUrls(currentAssets, nextAssets);
+  const replaceImageAssets = useCallback(
+    (nextAssets: ImageAsset[]) => {
+      updateImageAssets((currentAssets) => {
+        revokeReplacedImageAssetObjectUrls(currentAssets, nextAssets);
 
-      return dedupeImageAssets(nextAssets);
-    });
-  }, []);
+        return nextAssets;
+      });
+    },
+    [updateImageAssets],
+  );
 
-  const upsertImageAssets = useCallback((nextAssets: ImageAsset[]) => {
-    setImageAssets((currentAssets) => {
-      const mergedAssets = dedupeImageAssets([...nextAssets, ...currentAssets]);
+  const addImageAsset = useCallback(
+    async (input: ImageAssetInput) => {
+      const sha256Signature =
+        input.sha256Signature ?? (await createImageSha256Signature(input.blob));
+      const dedupeKey = getImageAssetDedupeKey({
+        sha256Signature,
+        source: input.source,
+      });
+      // No `await` may separate this lookup from registering the new asset
+      // as pending below.
+      const existingAsset =
+        imageAssetsRef.current.find(
+          (asset) => getImageAssetDedupeKey(asset) === dedupeKey,
+        ) ?? pendingImageAssetsRef.current.get(dedupeKey);
 
-      revokeReplacedImageAssetObjectUrls(currentAssets, mergedAssets);
+      if (existingAsset) {
+        const { id } = await existingAsset;
 
-      return mergedAssets;
-    });
-  }, []);
+        updateImageAssets((currentAssets) =>
+          moveImageAssetToTop(currentAssets, id),
+        );
 
-  const addImageFile = useCallback(async (file: File) => {
-    const sha256Signature = await createImageSha256Signature(file);
-    const existingAsset = imageAssetsRef.current.find(
-      (asset) => asset.sha256Signature === sha256Signature,
-    );
+        return existingAsset;
+      }
 
-    if (existingAsset) {
-      setImageAssets((currentAssets) =>
-        moveImageAssetToTop(currentAssets, existingAsset.id),
-      );
+      const pendingAsset = createImageAsset({ ...input, sha256Signature });
 
-      return existingAsset;
-    }
+      pendingImageAssetsRef.current.set(dedupeKey, pendingAsset);
 
-    const asset = await createImageAssetFromFile(file, sha256Signature);
+      try {
+        const asset = await pendingAsset;
 
-    setImageAssets((currentAssets) => [asset, ...currentAssets]);
+        updateImageAssets((currentAssets) => [asset, ...currentAssets]);
 
-    return asset;
-  }, []);
+        return asset;
+      } finally {
+        pendingImageAssetsRef.current.delete(dedupeKey);
+      }
+    },
+    [updateImageAssets],
+  );
+
+  const addImageFile = useCallback(
+    (file: File) =>
+      addImageAsset({
+        blob: file,
+        name: file.name || "image",
+        source: "upload",
+      }),
+    [addImageAsset],
+  );
 
   const addImageBlob = useCallback(
-    async (blob: Blob, sha256Signature?: string) => {
-      const nextSignature =
-        sha256Signature ?? (await createImageSha256Signature(blob));
-      const existingAsset = imageAssetsRef.current.find(
-        (asset) => asset.sha256Signature === nextSignature,
-      );
-
-      if (existingAsset) {
-        setImageAssets((currentAssets) =>
-          moveImageAssetToTop(currentAssets, existingAsset.id),
-        );
-
-        return existingAsset;
-      }
-
-      const asset = await createImageAssetFromClipboardBlob(
+    (blob: Blob, sha256Signature?: string) =>
+      addImageAsset({
         blob,
-        nextSignature,
-      );
-
-      setImageAssets((currentAssets) => [asset, ...currentAssets]);
-
-      return asset;
-    },
-    [],
+        name: getClipboardImageName(blob.type),
+        sha256Signature,
+        source: "clipboard",
+      }),
+    [addImageAsset],
   );
 
-  const addImageUrl = useCallback(async (url: string) => {
-    const asset = await createImageAssetFromUrl(url);
-
-    setImageAssets((currentAssets) => [asset, ...currentAssets]);
-
-    return asset;
-  }, []);
+  const addImageUrl = useCallback(
+    async (url: string) =>
+      addImageAsset({ ...(await fetchImageFromUrl(url)), source: "url" }),
+    [addImageAsset],
+  );
 
   const addSignatureBlob = useCallback(
-    async (blob: Blob, name = "Signature.png") => {
-      const sha256Signature = await createImageSha256Signature(blob);
-      const existingAsset = imageAssetsRef.current.find(
-        (asset) =>
-          asset.source === "signature" &&
-          asset.sha256Signature === sha256Signature,
-      );
-
-      if (existingAsset) {
-        setImageAssets((currentAssets) =>
-          moveImageAssetToTop(currentAssets, existingAsset.id),
-        );
-
-        return existingAsset;
-      }
-
-      const asset = await createImageAssetFromSignatureBlob({
-        blob,
-        name,
-        sha256Signature,
-      });
-
-      setImageAssets((currentAssets) => [asset, ...currentAssets]);
-
-      return asset;
-    },
-    [],
+    (blob: Blob, name = "Signature.png") =>
+      addImageAsset({ blob, name, source: "signature" }),
+    [addImageAsset],
   );
 
-  const hideImageAssetFromRecents = useCallback((assetId: string) => {
-    setImageAssets((currentAssets) =>
-      currentAssets.map((asset) =>
-        asset.id === assetId ? { ...asset, isHiddenFromRecents: true } : asset,
-      ),
-    );
-  }, []);
+  const hideImageAssetFromRecents = useCallback(
+    (assetId: string) => {
+      updateImageAssets((currentAssets) =>
+        currentAssets.map((asset) =>
+          asset.id === assetId
+            ? { ...asset, isHiddenFromRecents: true }
+            : asset,
+        ),
+      );
+    },
+    [updateImageAssets],
+  );
 
-  const showImageAssetInRecents = useCallback((assetId: string) => {
-    setImageAssets((currentAssets) =>
-      moveImageAssetToTop(currentAssets, assetId),
-    );
-  }, []);
+  const showImageAssetInRecents = useCallback(
+    (assetId: string) => {
+      updateImageAssets((currentAssets) =>
+        moveImageAssetToTop(currentAssets, assetId),
+      );
+    },
+    [updateImageAssets],
+  );
 
   const recentImageAssets = useMemo(
-    () =>
-      imageAssets.filter(
-        (asset) => asset.source !== "signature" && !asset.isHiddenFromRecents,
-      ),
+    () => getRecentImageAssets(imageAssets, "image"),
     [imageAssets],
   );
   const recentSignatureAssets = useMemo(
-    () =>
-      imageAssets.filter(
-        (asset) => asset.source === "signature" && !asset.isHiddenFromRecents,
-      ),
+    () => getRecentImageAssets(imageAssets, "signature"),
     [imageAssets],
   );
 
@@ -170,7 +166,6 @@ export function useImageAssets() {
     recentImageAssets,
     recentSignatureAssets,
     showImageAssetInRecents,
-    upsertImageAssets,
   };
 }
 
@@ -185,28 +180,6 @@ function moveImageAssetToTop(imageAssets: ImageAsset[], assetId: string) {
     { ...asset, isHiddenFromRecents: false },
     ...imageAssets.filter((currentAsset) => currentAsset.id !== assetId),
   ];
-}
-
-function dedupeImageAssets(imageAssets: ImageAsset[]) {
-  const seenSignatures = new Set<string>();
-  const dedupedAssets: ImageAsset[] = [];
-
-  for (const asset of imageAssets) {
-    const dedupeKey =
-      asset.source === "signature"
-        ? `signature:${asset.sha256Signature}`
-        : `image:${asset.sha256Signature}`;
-
-    if (seenSignatures.has(dedupeKey)) {
-      URL.revokeObjectURL(asset.objectUrl);
-      continue;
-    }
-
-    seenSignatures.add(dedupeKey);
-    dedupedAssets.push(asset);
-  }
-
-  return dedupedAssets;
 }
 
 function revokeReplacedImageAssetObjectUrls(

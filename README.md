@@ -56,6 +56,6 @@ Contributions, feature requests, and bug reports are welcome.
 This project is MIT by default.
 
 The optional PyMuPDF compression engine under
-`src/features/pdf-compression/engines/pymupdf-agpl/` is AGPL-3.0-only. Builds
+`src/engines/pymupdf/pymupdf-agpl/` is AGPL-3.0-only. Builds
 made with `bun run build:agpl` include that engine integration and should be
 treated as AGPL-enabled.

@@ -8,7 +8,7 @@ import {
   PDFString,
   StandardFonts,
 } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { EditorFormEdits } from "@/features/editor/editor-types";
 import { exportPdf } from "@/features/pdf-export/lib/export-pdf";
@@ -16,7 +16,7 @@ import { exportPdf } from "@/features/pdf-export/lib/export-pdf";
 describe("export pdf form fields", () => {
   it("sets the exported PDF producer", async () => {
     const originalPdfBytes = await createFormPdf();
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       imageAssets: [],
       originalPdfBytes,
       overlays: [],
@@ -30,7 +30,7 @@ describe("export pdf form fields", () => {
 
   it("applies editable PDF metadata and updates modification date", async () => {
     const originalPdfBytes = await createFormPdf();
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       imageAssets: [],
       metadata: {
         author: "Ada Lovelace",
@@ -65,7 +65,7 @@ describe("export pdf form fields", () => {
 
   it("keeps an edited PDF producer", async () => {
     const originalPdfBytes = await createFormPdf();
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       imageAssets: [],
       metadata: {
         author: null,
@@ -91,7 +91,7 @@ describe("export pdf form fields", () => {
 
   it("writes trapped status and custom metadata properties", async () => {
     const originalPdfBytes = await createFormPdf();
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       imageAssets: [],
       metadata: {
         author: null,
@@ -129,7 +129,7 @@ describe("export pdf form fields", () => {
 
   it("applies filled form values without flattening by default", async () => {
     const originalPdfBytes = await createFormPdf();
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       formEdits: {
         values: [
           { fieldName: "name", pageId: "page-1", type: "text", value: "Ada" },
@@ -174,7 +174,7 @@ describe("export pdf form fields", () => {
         { fieldName: "name", pageId: "page-1", type: "text", value: "Привет" },
       ],
     };
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       flattenForms: false,
       formEdits,
       formFontBytes: await readFormFontBytes(),
@@ -189,7 +189,7 @@ describe("export pdf form fields", () => {
 
   it("flattens form fields when requested", async () => {
     const originalPdfBytes = await createFormPdf();
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       flattenForms: true,
       formEdits: {
         values: [
@@ -224,7 +224,7 @@ describe("export pdf document pages", () => {
       createDocumentPage("page-3", 3),
       createDocumentPage("page-1", 1),
     ];
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       documentPages,
       documentSources: [source],
       imageAssets: [],
@@ -261,7 +261,7 @@ describe("export pdf document pages", () => {
       createDocumentPage("page-2", 2),
       createDocumentPage("page-3", 3),
     ];
-    const exportedBytes = await exportPdf({
+    const { bytes: exportedBytes } = await exportPdf({
       documentPages,
       documentSources: [source],
       imageAssets: [],
@@ -322,6 +322,125 @@ async function createFormPdf() {
     x: 50,
     y: 300,
   });
+
+  return copyBytesToArrayBuffer(await pdfDocument.save());
+}
+
+describe("export pdf encrypted sources", () => {
+  it("decrypts an encrypted original before exporting", async () => {
+    const plainPdfBytes = await createSizedPdf([[200, 300]]);
+    const encryptedPdfBytes = await createEncryptedPdf([[200, 300]]);
+    const decryptPdf = vi.fn(async () => new Uint8Array(plainPdfBytes));
+    const result = await exportPdf({
+      decryptPdf,
+      imageAssets: [],
+      originalPdfBytes: encryptedPdfBytes,
+      overlays: [],
+    });
+    const exportedPdf = await PDFDocument.load(result.bytes);
+
+    expect(decryptPdf).toHaveBeenCalledOnce();
+    expect(result.wasEncrypted).toBe(true);
+    expect(exportedPdf.isEncrypted).toBe(false);
+    expect(exportedPdf.getPageCount()).toBe(1);
+  });
+
+  it("decrypts encrypted sources of reordered pages", async () => {
+    const plainPdfBytes = await createSizedPdf([
+      [200, 300],
+      [250, 350],
+    ]);
+    const encryptedPdfBytes = await createEncryptedPdf([
+      [200, 300],
+      [250, 350],
+    ]);
+    const result = await exportPdf({
+      decryptPdf: async () => new Uint8Array(plainPdfBytes),
+      documentPages: [
+        createDocumentPage("page-2", 2),
+        createDocumentPage("page-1", 1),
+      ],
+      documentSources: [
+        {
+          bytes: encryptedPdfBytes,
+          fileName: "pages.pdf",
+          id: "source-1",
+          pageCount: 2,
+        },
+      ],
+      imageAssets: [],
+      originalPdfBytes: encryptedPdfBytes,
+      overlays: [],
+    });
+    const exportedPdf = await PDFDocument.load(result.bytes);
+
+    expect(result.wasEncrypted).toBe(true);
+    expect(exportedPdf.getPage(0).getSize()).toEqual({
+      height: 350,
+      width: 250,
+    });
+  });
+
+  it("reports unencrypted exports as not encrypted", async () => {
+    const decryptPdf = vi.fn();
+    const result = await exportPdf({
+      decryptPdf,
+      imageAssets: [],
+      originalPdfBytes: await createSizedPdf([[200, 300]]),
+      overlays: [],
+    });
+
+    expect(decryptPdf).not.toHaveBeenCalled();
+    expect(result.wasEncrypted).toBe(false);
+  });
+});
+
+describe("export pdf image overlays", () => {
+  it("counts image overlays whose image asset is missing", async () => {
+    const originalPdfBytes = await createSizedPdf([[200, 300]]);
+    const result = await exportPdf({
+      documentPages: [createDocumentPage("page-1", 1)],
+      documentSources: [
+        {
+          bytes: originalPdfBytes,
+          fileName: "pages.pdf",
+          id: "source-1",
+          pageCount: 1,
+        },
+      ],
+      imageAssets: [],
+      originalPdfBytes,
+      overlays: [
+        {
+          assetId: "missing-asset",
+          id: "overlay-1",
+          pageId: "page-1",
+          rect: { height: 40, width: 40, x: 10, y: 10 },
+          rotationDegrees: 0,
+          sha256Signature: "signature-1",
+          type: "image",
+        },
+      ],
+    });
+
+    expect(result.missingImageCount).toBe(1);
+  });
+});
+
+/**
+ * Marks a PDF as encrypted without encrypting its content, which is enough for
+ * pdf-lib to treat it as encrypted.
+ */
+async function createEncryptedPdf(pageSizes: [number, number][]) {
+  const pdfDocument = await PDFDocument.create();
+
+  for (const pageSize of pageSizes) {
+    pdfDocument.addPage(pageSize);
+  }
+
+  pdfDocument.context.trailerInfo.Encrypt = pdfDocument.context.register(
+    pdfDocument.context.obj({ Filter: "Standard" }),
+  );
 
   return copyBytesToArrayBuffer(await pdfDocument.save());
 }

@@ -130,11 +130,11 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        "@/features/pdf-compression/pymupdf-engine": path.resolve(
+        "@/engines/pymupdf/pymupdf": path.resolve(
           __dirname,
           isAgplCompressionEnabled
-            ? "./src/features/pdf-compression/engines/pymupdf-agpl/compress-with-pymupdf.ts"
-            : "./src/features/pdf-compression/engines/pymupdf-mit-stub/compress-with-pymupdf.ts",
+            ? "./src/engines/pymupdf/pymupdf-agpl/compress-with-pymupdf.ts"
+            : "./src/engines/pymupdf/pymupdf-mit-stub/compress-with-pymupdf.ts",
         ),
         "@": path.resolve(__dirname, "./src"),
       },
