@@ -4,6 +4,7 @@ import {
   createProjectPath,
   getProjectIdFromPath,
   isProjectPath,
+  maskProjectIdInUrl,
 } from "@/features/editor/lib/project-route-utils";
 
 describe("project route utils", () => {
@@ -28,5 +29,22 @@ describe("project route utils", () => {
     expect(isProjectPath("/projects")).toBe(true);
     expect(isProjectPath("/projects/abc")).toBe(true);
     expect(isProjectPath("/")).toBe(false);
+  });
+
+  it("masks project ids in analytics URLs", () => {
+    expect(maskProjectIdInUrl("https://pdf.kototok.dev/projects/abc_123")).toBe(
+      "https://pdf.kototok.dev/projects/[id]",
+    );
+    expect(
+      maskProjectIdInUrl(
+        "https://pdf.kototok.dev/projects/abc_123/?utm_source=x",
+      ),
+    ).toBe("https://pdf.kototok.dev/projects/[id]?utm_source=x");
+    expect(maskProjectIdInUrl("https://pdf.kototok.dev/")).toBe(
+      "https://pdf.kototok.dev/",
+    );
+    expect(maskProjectIdInUrl("https://pdf.kototok.dev/about")).toBe(
+      "https://pdf.kototok.dev/about",
+    );
   });
 });

@@ -15,3 +15,17 @@ export function getProjectIdFromPath(pathname: string) {
 export function isProjectPath(pathname: string) {
   return /^\/projects(?:\/|$)/.test(pathname);
 }
+
+export const projectRoutePattern = "/projects/[id]";
+
+export function maskProjectIdInUrl(url: string) {
+  const parsedUrl = new URL(url);
+
+  if (getProjectIdFromPath(parsedUrl.pathname) === null) {
+    return url;
+  }
+
+  parsedUrl.pathname = projectRoutePattern;
+
+  return parsedUrl.toString();
+}
